@@ -1,4 +1,5 @@
 import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_identity.dart';
+import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_catalog.dart';
 import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_model.dart';
 
 /// 一条表态：表情图片和人数。
@@ -59,6 +60,28 @@ class FeelingModel {
     );
   }
 
+  /// 服务端只下发 fid/count，图片和名称继续使用客户端内置目录。
+  static FeelingModel? tryFromJson(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final fid = json['fid']?.toString().trim() ?? '';
+    final reaction = ReactionEmojiCatalog.findById(fid);
+    if (fid.isEmpty || reaction == null) {
+      return null;
+    }
+    final count = int.tryParse(json['count']?.toString() ?? '') ?? 0;
+    if (count <= 0) {
+      return null;
+    }
+    return FeelingModel(
+      image: reaction.previewAsset,
+      count: count,
+      serverId: fid,
+      name: reaction.name,
+    );
+  }
+
   /// 客户端乐观表态：已有项原位加一；新项插入第 0 位。
   static List<FeelingModel> addReaction(
     List<FeelingModel> current,
@@ -79,12 +102,4 @@ class FeelingModel {
     return List<FeelingModel>.unmodifiable(result);
   }
 
-  /// 写死的预览表态。接口还没有这组数据时，解析动态先挂上。
-  static const List<FeelingModel> previewList = <FeelingModel>[
-    FeelingModel(image: 'assets/emoji/reaction/66_爱心.png', count: 124),
-    FeelingModel(image: 'assets/emoji/reaction/277_汪汪.png', count: 15),
-    FeelingModel(image: 'assets/emoji/reaction/271_吃瓜.png', count: 9),
-    FeelingModel(image: 'assets/emoji/reaction/49_拥抱.gif', count: 8),
-    FeelingModel(image: 'assets/emoji/reaction/319_比心.png', count: 4),
-  ];
 }

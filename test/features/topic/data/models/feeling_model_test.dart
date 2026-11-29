@@ -1,8 +1,17 @@
 import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
+import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_catalog.dart';
 import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_model.dart';
+import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('常用表态按指定顺序展示七个表情', () {
+    expect(
+      ReactionEmojiCatalog.commonEmojiModelList.map((item) => item.id),
+      <String>['66', '478', '484', '271', '299', '341', '475'],
+    );
+  });
+
   test('已有表态原位加一', () {
     const current = <FeelingModel>[
       FeelingModel(image: 'assets/emoji/reaction/66_爱心.png', count: 3),
@@ -64,5 +73,41 @@ void main() {
     expect(result.first.id, '6');
     expect(result.first.count, 7);
     expect(result.map((item) => item.id).toSet(), hasLength(6));
+  });
+
+  test('服务端 fid 映射到本地表情资源，未知 fid 被忽略', () {
+    final feeling = FeelingModel.tryFromJson(<String, dynamic>{
+      'fid': '66',
+      'count': 12,
+    });
+
+    expect(feeling?.id, '66');
+    expect(feeling?.displayName, '爱心');
+    expect(feeling?.image, 'assets/emoji/reaction/66_爱心.png');
+    expect(
+      FeelingModel.tryFromJson(<String, dynamic>{'fid': '999999', 'count': 1}),
+      isNull,
+    );
+  });
+
+  test('TopicModel 解析表态前五项和全部表态总数', () {
+    final topic = TopicModel.fromJson(<String, dynamic>{
+      'tid': '100',
+      'userid': '2',
+      'name': '用户',
+      'giftvalue': 88,
+      'feelingcount': 20,
+      'feeling': <Map<String, dynamic>>[
+        <String, dynamic>{'fid': '66', 'count': 12},
+        <String, dynamic>{'fid': '277', 'count': 8},
+      ],
+    });
+
+    expect(topic.feelingCount, 20);
+    expect(topic.giftValue, 88);
+    expect(topic.feelingModelList.map((item) => item.id), <String>[
+      '66',
+      '277',
+    ]);
   });
 }

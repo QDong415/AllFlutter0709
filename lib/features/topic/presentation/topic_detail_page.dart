@@ -15,6 +15,7 @@ import 'package:all_flutter0709/features/topic/data/topic_repository.dart';
 import 'package:all_flutter0709/features/topic/presentation/controllers/topic_audio_play_controller.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_delete_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_feeling_helper.dart';
+import 'package:all_flutter0709/features/topic/presentation/helpers/topic_gift_value_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_share_to_chat_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_action_count_item_view.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_content_text.dart';
@@ -55,6 +56,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
       GlobalKey<TopicReceivedGiftStripState>();
   StreamSubscription<Tid>? _deletedTidSubscription;
   StreamSubscription<TopicFeelingEvent>? _topicFeelingSubscription;
+  StreamSubscription<TopicGiftValueEvent>? _topicGiftValueSubscription;
   String? _animatedFeelingId;
   int _feelingAnimationNonce = 0;
 
@@ -69,6 +71,9 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     );
     _topicFeelingSubscription = TopicFeelingHelper.stream.listen(
       _onTopicFeeling,
+    );
+    _topicGiftValueSubscription = TopicGiftValueHelper.stream.listen(
+      _onTopicGiftValue,
     );
     _topicModel = widget.topicModel;
     if (_topicModel == null) {
@@ -90,6 +95,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
   void dispose() {
     _deletedTidSubscription?.cancel();
     _topicFeelingSubscription?.cancel();
+    _topicGiftValueSubscription?.cancel();
     super.dispose();
   }
 
@@ -118,6 +124,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
         _isLoading = false;
         _errorText = null;
       });
+      TopicFeelingHelper.clearTemporaryActions(tids: <String>[topic.tid]);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -161,6 +168,10 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
       },
       onSent: (result) {
         _giftStripKey.currentState?.onGiftSent(result);
+        TopicGiftValueHelper.add(
+          tid: topicModel.tid,
+          value: result.giftModel.price * result.count,
+        );
       },
     );
   }
@@ -179,6 +190,9 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
   }
 
   Future<void> _selectFeeling() async {
+    if (!context.ensureLoggedIn()) {
+      return;
+    }
     final reaction = await showTopicFeelingSheet(context);
     if (!mounted || reaction == null) {
       return;
@@ -187,10 +201,18 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     if (topicModel == null) {
       return;
     }
-    TopicFeelingHelper.addReaction(topicModel, reaction);
+    try {
+      await TopicFeelingHelper.addReaction(topicModel, reaction);
+    } catch (error) {
+      if (!mounted) return;
+      AppToast.show(context, error.toString().replaceFirst('Exception: ', ''));
+    }
   }
 
   Future<void> _tapFeelingItem(FeelingModel feelingModel) async {
+    if (!context.ensureLoggedIn()) {
+      return;
+    }
     await Future<void>.delayed(TopicFeelingHelper.animationDelay);
     if (!mounted) {
       return;
@@ -199,7 +221,12 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     if (topicModel == null) {
       return;
     }
-    TopicFeelingHelper.addFeeling(topicModel, feelingModel);
+    try {
+      await TopicFeelingHelper.toggleFeeling(topicModel, feelingModel);
+    } catch (error) {
+      if (!mounted) return;
+      AppToast.show(context, error.toString().replaceFirst('Exception: ', ''));
+    }
   }
 
   Future<void> _deleteTopic() async {
@@ -239,9 +266,28 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     setState(() {
       _topicModel = _topicModel!.copyWith(
         feelingModelList: event.feelingModelList,
+        feelingCount: event.feelingCount,
       );
-      _animatedFeelingId = event.animatedFeelingId;
-      _feelingAnimationNonce = event.animationNonce;
+      if (event.cancelAnimation) {
+        _animatedFeelingId = null;
+        _feelingAnimationNonce = 0;
+      } else if (event.animatedFeelingId != null &&
+          event.animationNonce != null) {
+        _animatedFeelingId = event.animatedFeelingId;
+        _feelingAnimationNonce = event.animationNonce!;
+      }
+    });
+  }
+
+  void _onTopicGiftValue(TopicGiftValueEvent event) {
+    if (!mounted || _topicModel?.tid != event.tid) {
+      return;
+    }
+    setState(() {
+      final topic = _topicModel!;
+      _topicModel = topic.copyWith(
+        giftValue: topic.giftValue + event.addedValue,
+      );
     });
   }
 
@@ -382,10 +428,6 @@ class _TopicDetailHeader extends StatelessWidget {
     ).dy;
 
     final palette = context.palette;
-    final feelingCount = topic.feelingModelList.fold<int>(
-      0,
-      (sum, feelingModel) => sum + feelingModel.count,
-    );
     final card = Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
@@ -553,7 +595,7 @@ class _TopicDetailHeader extends StatelessWidget {
                   children: [
                     TopicActionCountItemView(
                       asset: TopicActionCountItemView.feelingAsset,
-                      count: feelingCount,
+                      count: topic.feelingCount,
                       color: palette.ink,
                       onTap: onFeelingTap,
                     ),

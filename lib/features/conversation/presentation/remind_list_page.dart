@@ -5,6 +5,7 @@ import 'package:all_flutter0709/core/utils/value_util.dart';
 import 'package:all_flutter0709/features/conversation/data/models/remind_model.dart';
 import 'package:all_flutter0709/features/conversation/data/remind_repository.dart';
 import 'package:all_flutter0709/features/conversation/data/remind_unread_store.dart';
+import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_catalog.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_content_text.dart';
 import 'package:all_flutter0709/features/user/presentation/helpers/user_detail_navigation.dart';
 import 'package:all_flutter0709/shared/widgets/common_app_bar.dart';
@@ -17,11 +18,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:all_flutter0709/shared/widgets/app_toast.dart';
 
-/// 赞、评论、@我 列表，对齐 Android `RemindActivity`。
+/// 赞、表态、评论、@我 列表，对齐 Android `RemindActivity`。
 class RemindListPage extends ConsumerStatefulWidget {
   const RemindListPage({super.key, required this.remindType});
 
-  /// 1 评论，2 赞，3 @我。
+  /// 1 评论，2 赞，3 @我，4 表态。
   final int remindType;
 
   @override
@@ -54,6 +55,8 @@ class _RemindListPageState extends ConsumerState<RemindListPage> {
         return '赞我的';
       case 3:
         return '@我';
+      case 4:
+        return '表态我的';
       default:
         return '提醒';
     }
@@ -67,6 +70,8 @@ class _RemindListPageState extends ConsumerState<RemindListPage> {
         return RemindKind.praise;
       case 3:
         return RemindKind.at;
+      case 4:
+        return RemindKind.feeling;
       default:
         return null;
     }
@@ -192,6 +197,7 @@ class _RemindTile extends StatelessWidget {
                 thumbnail: true,
               ) ??
               '';
+    final feeling = ReactionEmojiCatalog.findById(remindModel.feelingId);
 
     final palette = context.palette;
     return Material(
@@ -249,7 +255,32 @@ class _RemindTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (remindModel.content.isNotEmpty)
+            if (feeling != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      feeling.previewAsset,
+                      width: 40,
+                      height: 40,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                    ),
+                    if (remindModel.feelingCount > 1) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '×${remindModel.feelingCount}',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: palette.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              )
+            else if (remindModel.content.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
                 child: TopicContentText(

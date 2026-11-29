@@ -410,7 +410,10 @@ class _EmojiTargetState extends State<_EmojiTarget> {
             GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
               TapGestureRecognizer.new,
               (instance) {
-                instance.onTap = widget.onTap;
+                instance.onTap = () {
+                  HapticFeedback.lightImpact();
+                  widget.onTap();
+                };
               },
             ),
         LongPressGestureRecognizer:

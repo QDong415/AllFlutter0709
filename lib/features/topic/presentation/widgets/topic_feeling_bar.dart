@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// 动态表态条。一行最多 5 个，不横向滚动。
 class TopicFeelingBar extends StatefulWidget {
@@ -216,7 +217,12 @@ class _TopicFeelingTagItemViewState extends State<TopicFeelingTagItemView>
       color: isDark ? const Color(0xFF4A4A4A) : const Color(0xFFF3F4F6),
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
-        onTap: widget.onTap,
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                widget.onTap!();
+              },
         borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
@@ -325,7 +331,7 @@ class _FeelingTooltipBubble extends StatelessWidget {
                   label,
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: FontWeight.w500,
                     color: isDark ? Colors.white : const Color(0xFF333333),
                   ),

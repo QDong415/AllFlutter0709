@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 动态互动提醒类型，对齐 Android `ChatManager.REMIND_SUBTYPE_*`。
-enum RemindKind { praise, comment, fans, at }
+enum RemindKind { praise, feeling, comment, fans, at }
 
 /// 会话列表顶部四条提醒的本地未读。
 ///
@@ -77,6 +77,7 @@ class RemindUnreadStore extends ChangeNotifier {
   String _key(String userId, RemindKind kind) {
     final prefix = switch (kind) {
       RemindKind.praise => 'UNREAD_PRAISE_REMIND_',
+      RemindKind.feeling => 'UNREAD_FEELING_REMIND_',
       RemindKind.comment => 'UNREAD_COMMENT_REMIND_',
       RemindKind.fans => 'UNREAD_FANS_REMIND_',
       RemindKind.at => 'UNREAD_AT_REMIND_',

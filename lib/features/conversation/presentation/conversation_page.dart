@@ -41,6 +41,13 @@ const _remindEntries = <_RemindEntry>[
     location: '${AppRoutes.conversation}/remind/2',
   ),
   _RemindEntry(
+    title: '表态我的',
+    icon: Icons.emoji_emotions_rounded,
+    iconColor: Color(0xFFFF8A4C),
+    kind: RemindKind.feeling,
+    location: '${AppRoutes.conversation}/remind/4',
+  ),
+  _RemindEntry(
     title: '评论我的',
     icon: Icons.chat_bubble_rounded,
     iconColor: Color(0xFF4C9AFF),

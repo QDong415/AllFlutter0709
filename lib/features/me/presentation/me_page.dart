@@ -200,20 +200,9 @@ class _MePageState extends ConsumerState<MePage> {
                         },
                       ),
                       MeMenuItem(
-                        iconAsset: 'assets/icons/me/mine_icon_like.png',
-                        title: '我赞的动态',
-                        onTap: () => _open(
-                          AppRoutes.meTopics,
-                          extra: const MineTopicArgs(onlyLike: true),
-                        ),
-                      ),
-                      MeMenuItem(
                         iconAsset: 'assets/icons/me/mine_icon_comment.png',
                         title: '我评论的动态',
-                        onTap: () => _open(
-                          AppRoutes.meTopics,
-                          extra: const MineTopicArgs(onlyComment: true),
-                        ),
+                        onTap: () => _open(AppRoutes.meTopics),
                       ),
                     ],
                   ),
@@ -325,12 +314,4 @@ class FriendshipArgs {
   const FriendshipArgs({required this.isFansList});
 
   final bool isFansList;
-}
-
-/// 我赞过 / 我评论的动态参数。
-class MineTopicArgs {
-  const MineTopicArgs({this.onlyLike = false, this.onlyComment = false});
-
-  final bool onlyLike;
-  final bool onlyComment;
 }

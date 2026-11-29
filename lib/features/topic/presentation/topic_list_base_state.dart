@@ -9,6 +9,7 @@ import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:all_flutter0709/features/topic/data/topic_repository.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_delete_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_feeling_helper.dart';
+import 'package:all_flutter0709/features/topic/presentation/helpers/topic_gift_value_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_like_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_share_to_chat_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_audio_list_scroll_notify.dart';
@@ -48,6 +49,7 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
   StreamSubscription<Tid>? _deletedTidSubscription;
   StreamSubscription<TopicLikeEvent>? _topicLikeSubscription;
   StreamSubscription<TopicFeelingEvent>? _topicFeelingSubscription;
+  StreamSubscription<TopicGiftValueEvent>? _topicGiftValueSubscription;
 
   /// 从详情等页面返回后递增，驱动列表内视频重新同步播放。
   int _videoResumeNonce = 0;
@@ -101,6 +103,9 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     _topicFeelingSubscription = TopicFeelingHelper.stream.listen(
       _onTopicFeeling,
     );
+    _topicGiftValueSubscription = TopicGiftValueHelper.stream.listen(
+      _onTopicGiftValue,
+    );
     requestList(isRefresh: true);
   }
 
@@ -109,11 +114,15 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     _deletedTidSubscription?.cancel();
     _topicLikeSubscription?.cancel();
     _topicFeelingSubscription?.cancel();
+    _topicGiftValueSubscription?.cancel();
     super.dispose();
   }
 
   @protected
-  Future<void> requestList({required bool isRefresh}) async {
+  Future<void> requestList({
+    required bool isRefresh,
+    bool clearFeelingActions = false,
+  }) async {
     final requestPage = isRefresh ? 1 : _nextPage;
 
     try {
@@ -145,6 +154,9 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
         _hasMore = result.hasMore;
         _pageState = _topics.isEmpty ? PageState.empty : PageState.success;
       });
+      if (isRefresh && clearFeelingActions) {
+        TopicFeelingHelper.clearTemporaryActions();
+      }
     } catch (e) {
       if (!mounted) return;
 
@@ -161,7 +173,7 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
   /// 下拉刷新。
   @protected
   Future<void> onRefreshList() async {
-    await requestList(isRefresh: true);
+    await requestList(isRefresh: true, clearFeelingActions: true);
   }
 
   /// 空态或错误态点击刷新：先进入加载中，再请求第一页。
@@ -173,7 +185,7 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     setState(() {
       _pageState = PageState.loading;
     });
-    await requestList(isRefresh: true);
+    await requestList(isRefresh: true, clearFeelingActions: true);
   }
 
   /// 上拉加载更多。
@@ -215,9 +227,32 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     setState(() {
       _topics[index] = _topics[index].copyWith(
         feelingModelList: event.feelingModelList,
+        feelingCount: event.feelingCount,
       );
-      _animatedFeelingIds[event.tid] = event.animatedFeelingId;
-      _feelingAnimationNonces[event.tid] = event.animationNonce;
+      if (event.cancelAnimation) {
+        _animatedFeelingIds.remove(event.tid);
+        _feelingAnimationNonces[event.tid] = 0;
+      } else if (event.animatedFeelingId != null &&
+          event.animationNonce != null) {
+        _animatedFeelingIds[event.tid] = event.animatedFeelingId!;
+        _feelingAnimationNonces[event.tid] = event.animationNonce!;
+      }
+    });
+  }
+
+  void _onTopicGiftValue(TopicGiftValueEvent event) {
+    if (!mounted) {
+      return;
+    }
+    final index = _topics.indexWhere((item) => item.tid == event.tid);
+    if (index == -1) {
+      return;
+    }
+    setState(() {
+      final topic = _topics[index];
+      _topics[index] = topic.copyWith(
+        giftValue: topic.giftValue + event.addedValue,
+      );
     });
   }
 
@@ -390,6 +425,9 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
 
   @override
   Future<void> onFeelingTap(TopicModel topic) async {
+    if (!context.ensureLoggedIn()) {
+      return;
+    }
     final reaction = await showTopicFeelingSheet(context);
     if (!mounted || reaction == null) {
       return;
@@ -398,11 +436,19 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     if (index == -1) {
       return;
     }
-    TopicFeelingHelper.addReaction(_topics[index], reaction);
+    try {
+      await TopicFeelingHelper.addReaction(_topics[index], reaction);
+    } catch (error) {
+      if (!mounted) return;
+      AppToast.show(context, error.toString().replaceFirst('Exception: ', ''));
+    }
   }
 
   @override
   Future<void> onFeelingItemTap(TopicModel topic, FeelingModel feeling) async {
+    if (!context.ensureLoggedIn()) {
+      return;
+    }
     await Future<void>.delayed(TopicFeelingHelper.animationDelay);
     if (!mounted) {
       return;
@@ -411,7 +457,12 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     if (index == -1) {
       return;
     }
-    TopicFeelingHelper.addFeeling(_topics[index], feeling);
+    try {
+      await TopicFeelingHelper.toggleFeeling(_topics[index], feeling);
+    } catch (error) {
+      if (!mounted) return;
+      AppToast.show(context, error.toString().replaceFirst('Exception: ', ''));
+    }
   }
 
   @override

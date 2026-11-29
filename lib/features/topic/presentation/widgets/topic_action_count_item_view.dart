@@ -13,6 +13,7 @@ class TopicActionCountItemView extends StatelessWidget {
   static const feelingAsset = 'assets/icons/topic/action_feeling.png';
   static const commentAsset = 'assets/icons/topic/action_comment.png';
   static const shareAsset = 'assets/icons/topic/action_share.png';
+  static const giftAsset = 'assets/icons/topic/action_gift.png';
 
   final String asset;
   final int count;
@@ -22,7 +23,7 @@ class TopicActionCountItemView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -43,7 +44,11 @@ class TopicActionCountItemView extends StatelessWidget {
     }
     return Material(
       type: MaterialType.transparency,
-      child: InkWell(onTap: onTap, child: child),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(17),
+        child: child,
+      ),
     );
   }
 }

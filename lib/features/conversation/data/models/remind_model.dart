@@ -8,6 +8,8 @@ class RemindModel {
     required this.actorName,
     required this.actorAvatar,
     required this.content,
+    required this.feelingId,
+    required this.feelingCount,
     required this.topicId,
     required this.topicUserId,
     required this.topicUserName,
@@ -21,6 +23,8 @@ class RemindModel {
   final String actorName;
   final String? actorAvatar;
   final String content;
+  final String feelingId;
+  final int feelingCount;
   final String topicId;
   final String topicUserId;
   final String topicUserName;
@@ -38,6 +42,9 @@ class RemindModel {
       actorName: json['comment_user_name']?.toString() ?? '',
       actorAvatar: json['comment_user_avatar']?.toString(),
       content: json['comment_content']?.toString() ?? '',
+      feelingId: json['fid']?.toString() ?? '',
+      feelingCount:
+          int.tryParse(json['feeling_count']?.toString() ?? '') ?? 0,
       topicId: json['tid']?.toString() ?? '',
       topicUserId: json['topic_userid']?.toString() ?? '',
       topicUserName: json['topic_user_name']?.toString() ?? '',

@@ -12,6 +12,32 @@ class TopicPageResult {
   final bool hasMore;
 }
 
+class TopicFeelingResult {
+  const TopicFeelingResult({
+    required this.fid,
+    required this.count,
+    required this.feelingCount,
+    required this.action,
+    required this.tempId,
+  });
+
+  final String fid;
+  final int count;
+  final int feelingCount;
+  final String action;
+  final String tempId;
+
+  factory TopicFeelingResult.fromJson(Map<String, dynamic> json) {
+    return TopicFeelingResult(
+      fid: json['fid']?.toString() ?? '',
+      count: int.tryParse(json['count']?.toString() ?? '') ?? 0,
+      feelingCount: int.tryParse(json['feelingcount']?.toString() ?? '') ?? 0,
+      action: json['action']?.toString() ?? '',
+      tempId: json['tempid']?.toString() ?? '',
+    );
+  }
+}
+
 /// 动态相关网络请求。
 class TopicRepository {
   const TopicRepository();
@@ -151,6 +177,37 @@ class TopicRepository {
     if (!result.success) {
       throw Exception(result.message.isEmpty ? '点赞失败' : result.message);
     }
+  }
+
+  /// 增加或取消一次动态表态。
+  Future<TopicFeelingResult> updateFeeling({
+    required String tid,
+    required String fid,
+    required String action,
+    required String tempId,
+  }) async {
+    final response = await HttpClient.instance.post(
+      '/api/topic/feeling',
+      data: <String, dynamic>{
+        'tid': tid,
+        'fid': fid,
+        'action': action,
+        'tempid': tempId,
+      },
+    );
+    final json = response.data;
+    if (json == null) {
+      throw Exception('服务器返回为空');
+    }
+    final result = ApiResponse<TopicFeelingResult>.fromJson(
+      json,
+      (dataJson) =>
+          TopicFeelingResult.fromJson(dataJson as Map<String, dynamic>),
+    );
+    if (!result.success || result.data == null) {
+      throw Exception(result.message.isEmpty ? '表态失败' : result.message);
+    }
+    return result.data!;
   }
 
   /// 发布动态；成功返回新动态 id。

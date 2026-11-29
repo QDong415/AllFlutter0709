@@ -81,10 +81,6 @@ class TopicItemWidget extends StatelessWidget {
     final content = topicModel.content?.trim() ?? '';
     final videoUrl = topicModel.videoUrl?.trim() ?? '';
     final hasVideo = videoUrl.isNotEmpty;
-    final feelingCount = topicModel.feelingModelList.fold<int>(
-      0,
-      (sum, feelingModel) => sum + feelingModel.count,
-    );
     const avatarSize = 40.0;
     final avatarTop = VipHaloAvatar.avatarOrigin(
       size: avatarSize,
@@ -257,25 +253,35 @@ class TopicItemWidget extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             SizedBox(
-              height: 44,
+              height: 40,
               child: Padding(
                 padding: const EdgeInsets.only(left: 16, right: 6),
                 child: Row(
                   children: [
-                    const Text('🎁', style: TextStyle(fontSize: 18, height: 1)),
+                    ColorFiltered(
+                      colorFilter: ColorFilter.mode(
+                        palette.ink,
+                        BlendMode.srcIn,
+                      ),
+                      child: Image.asset(
+                        TopicActionCountItemView.giftAsset,
+                        width: 22,
+                        height: 22,
+                      ),
+                    ),
                     const SizedBox(width: 4),
                     Text(
-                      '0',
+                      '${topicModel.giftValue}',
                       style: TextStyle(
                         fontSize: 15,
                         height: 1,
-                        color: palette.secondaryText,
+                        color: palette.ink,
                       ),
                     ),
                     const Spacer(),
                     TopicActionCountItemView(
                       asset: TopicActionCountItemView.feelingAsset,
-                      count: feelingCount,
+                      count: topicModel.feelingCount,
                       color: palette.ink,
                       onTap: () {
                         listener?.onFeelingTap(topicModel);

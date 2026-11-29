@@ -11,11 +11,11 @@ class RemindPageResult {
   final bool hasMore;
 }
 
-/// 拉取赞、评论、@我（Android `topic/remindlist`）。
+/// 拉取赞、表态、评论、@我（Android `topic/remindlist`）。
 class RemindRepository {
   const RemindRepository();
 
-  /// [remindType]：1 评论，2 赞，3 @我。
+  /// [remindType]：1 评论，2 赞，3 @我，4 表态。
   Future<RemindPageResult> getRemindList({
     required int remindType,
     required int page,

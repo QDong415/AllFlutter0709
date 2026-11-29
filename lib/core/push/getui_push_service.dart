@@ -374,6 +374,7 @@ class GetuiPushService extends ChangeNotifier {
       5 => RemindKind.praise,
       6 => RemindKind.fans,
       8 => RemindKind.at,
+      9 => RemindKind.feeling,
       _ => null,
     };
     if (remindKind != null) {

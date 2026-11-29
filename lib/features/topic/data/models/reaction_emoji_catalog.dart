@@ -8,12 +8,15 @@ abstract final class ReactionEmojiCatalog {
   static const List<ReactionEmojiModel>
   commonEmojiModelList = <ReactionEmojiModel>[
     ReactionEmojiModel(asset: 'assets/emoji/reaction/66_爱心.png', name: '爱心'),
-    ReactionEmojiModel(asset: 'assets/emoji/reaction/277_汪汪.png', name: '汪汪'),
-    ReactionEmojiModel(asset: 'assets/emoji/reaction/317_菜汪.png', name: '菜汪'),
-    ReactionEmojiModel(asset: 'assets/emoji/reaction/49_拥抱.gif', name: '拥抱'),
+    ReactionEmojiModel(
+      asset: 'assets/emoji/reaction/478_对的对的.png',
+      name: '对的对的',
+    ),
+    ReactionEmojiModel(asset: 'assets/emoji/reaction/484_比爱心.png', name: '比爱心'),
     ReactionEmojiModel(asset: 'assets/emoji/reaction/271_吃瓜.png', name: '吃瓜'),
     ReactionEmojiModel(asset: 'assets/emoji/reaction/299_牛啊.gif', name: '牛啊'),
-    ReactionEmojiModel(asset: 'assets/emoji/reaction/319_比心.png', name: '比心'),
+    ReactionEmojiModel(asset: 'assets/emoji/reaction/341_打招呼.png', name: '打招呼'),
+    ReactionEmojiModel(asset: 'assets/emoji/reaction/475_干饭.png', name: '干饭'),
   ];
 
   /// 全部表态表情，包含常用的 7 个。宫格只显示第一帧，长按气泡播放原图。
@@ -539,4 +542,15 @@ abstract final class ReactionEmojiCatalog {
       motionAsset: 'assets/emoji/reaction/490_能送我吗.png',
     ),
   ];
+
+  static final Map<String, ReactionEmojiModel> _emojiById =
+      <String, ReactionEmojiModel>{
+        for (final emoji in commonEmojiModelList) emoji.id: emoji,
+        // 全量目录带 motionAsset，覆盖常用目录里的同 fid 项。
+        for (final emoji in emojiModelList) emoji.id: emoji,
+      };
+
+  static ReactionEmojiModel? findById(String fid) {
+    return _emojiById[fid.trim()];
+  }
 }

@@ -207,6 +207,8 @@ class TopicModel {
     required this.likeCount,
     required this.commentCount,
     this.shareCount = 0,
+    this.giftValue = 0,
+    this.feelingCount = 0,
     required this.createTime,
     required this.displayTime,
     required this.pictures,
@@ -232,6 +234,12 @@ class TopicModel {
 
   /// 分享次数。
   final int shareCount;
+
+  /// 这条动态累计收到的礼物金币。
+  final int giftValue;
+
+  /// 所有表态的总次数，不只包含列表中展示的前 5 项。
+  final int feelingCount;
   final int createTime;
   final String displayTime;
   final List<TopicPictureModel> pictures;
@@ -278,6 +286,8 @@ class TopicModel {
       ValueUtil.getVideoUrlByFileName(audioFileName.trim()) ?? '';
 
   factory TopicModel.fromJson(Map<String, dynamic> json) {
+    final feelingModelList = _parseFeelings(json['feeling']);
+    final parsedFeelingCount = _TopicJsonParser.parseInt(json['feelingcount']);
     return TopicModel(
       tid: json['tid']?.toString() ?? '',
       userId: json['userid']?.toString() ?? '',
@@ -288,11 +298,15 @@ class TopicModel {
       likeCount: _TopicJsonParser.parseInt(json['likecount']),
       commentCount: _TopicJsonParser.parseInt(json['commentcount']),
       shareCount: _TopicJsonParser.parseInt(json['sharecount']),
+      giftValue: _TopicJsonParser.parseInt(json['giftvalue']),
+      feelingCount: json.containsKey('feelingcount')
+          ? parsedFeelingCount
+          : feelingModelList.fold<int>(0, (sum, item) => sum + item.count),
       createTime: _TopicJsonParser.parseInt(json['create_time']),
       displayTime: _formatTime(_TopicJsonParser.parseInt(json['create_time'])),
       pictures: parsePictures(json['pictures']),
       comments: _parseComments(json['comments']),
-      feelingModelList: FeelingModel.previewList,
+      feelingModelList: feelingModelList,
       videoUrl: ValueUtil.getVideoUrlByFileName(
         _TopicJsonParser.parseNullableString(json['videourl']),
       ),
@@ -313,6 +327,8 @@ class TopicModel {
     int? likeCount,
     int? commentCount,
     int? shareCount,
+    int? giftValue,
+    int? feelingCount,
     int? createTime,
     String? displayTime,
     List<TopicPictureModel>? pictures,
@@ -336,6 +352,8 @@ class TopicModel {
       likeCount: likeCount ?? this.likeCount,
       commentCount: commentCount ?? this.commentCount,
       shareCount: shareCount ?? this.shareCount,
+      giftValue: giftValue ?? this.giftValue,
+      feelingCount: feelingCount ?? this.feelingCount,
       createTime: createTime ?? this.createTime,
       displayTime: displayTime ?? this.displayTime,
       pictures: pictures ?? this.pictures,
@@ -350,6 +368,15 @@ class TopicModel {
       sort: sort ?? this.sort,
       gender: gender ?? this.gender,
       vip: vip ?? this.vip,
+    );
+  }
+
+  static List<FeelingModel> _parseFeelings(Object? json) {
+    if (json is! List) {
+      return const <FeelingModel>[];
+    }
+    return List<FeelingModel>.unmodifiable(
+      json.map(FeelingModel.tryFromJson).whereType<FeelingModel>(),
     );
   }
 

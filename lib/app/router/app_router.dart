@@ -303,12 +303,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     parentNavigatorKey: _rootNavigatorKey,
                     path: 'topics',
-                    builder: (context, state) {
-                      final args = state.extra is MineTopicArgs
-                          ? state.extra! as MineTopicArgs
-                          : const MineTopicArgs(onlyLike: true);
-                      return MineTopicListPage(args: args);
-                    },
+                    builder: (context, state) => const MineTopicListPage(),
                   ),
                   GoRoute(
                     parentNavigatorKey: _rootNavigatorKey,
