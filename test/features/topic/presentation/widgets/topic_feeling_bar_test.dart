@@ -1,0 +1,73 @@
+import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feeling_bar.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('新增表态只展示五项并在第零位播放放大动画', (tester) async {
+    const current = <FeelingModel>[
+      FeelingModel(image: 'assets/emoji/reaction/1_撇嘴.png', count: 1),
+      FeelingModel(image: 'assets/emoji/reaction/2_色.png', count: 2),
+      FeelingModel(image: 'assets/emoji/reaction/3_发呆.png', count: 3),
+      FeelingModel(image: 'assets/emoji/reaction/4_得意.png', count: 4),
+      FeelingModel(image: 'assets/emoji/reaction/5_流泪.png', count: 5),
+    ];
+    const updated = <FeelingModel>[
+      FeelingModel(image: 'assets/emoji/reaction/14_微笑.png', count: 1),
+      ...current,
+    ];
+
+    await tester.pumpWidget(_app(current));
+    await tester.pumpWidget(
+      _app(updated, animatedFeelingId: '14', animationNonce: 1),
+    );
+    final itemSize = tester.getSize(find.byKey(const ValueKey('14')));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byType(TopicFeelingTagItemView), findsNWidgets(5));
+    expect(find.byKey(const ValueKey('5')), findsNothing);
+
+    final scale = tester.widget<ScaleTransition>(
+      find.descendant(
+        of: find.byKey(const ValueKey('14')),
+        matching: find.byType(ScaleTransition),
+      ),
+    );
+    expect(scale.scale.value, greaterThan(1));
+    expect(tester.getSize(find.byKey(const ValueKey('14'))), itemSize);
+    expect(find.text('微笑'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text('微笑'),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is IgnorePointer && widget.ignoring,
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(scale.scale.value, closeTo(2.2, 0.001));
+    expect(tester.getSize(find.byKey(const ValueKey('14'))), itemSize);
+
+    await tester.pump(const Duration(milliseconds: 1700));
+    expect(scale.scale.value, closeTo(1, 0.001));
+  });
+}
+
+Widget _app(
+  List<FeelingModel> feelings, {
+  String? animatedFeelingId,
+  int animationNonce = 0,
+}) {
+  return MaterialApp(
+    home: Scaffold(
+      body: TopicFeelingBar(
+        key: const ValueKey('feeling-bar'),
+        feelingModelList: feelings,
+        animatedFeelingId: animatedFeelingId,
+        animationNonce: animationNonce,
+      ),
+    ),
+  );
+}

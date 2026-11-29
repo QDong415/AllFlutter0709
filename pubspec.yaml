@@ -140,6 +140,8 @@ flutter:
     - assets/icons/rank/
     - assets/icons/sign/
     - assets/emoji/qq/
+    - assets/emoji/reaction/
+    - assets/emoji/reaction_still/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

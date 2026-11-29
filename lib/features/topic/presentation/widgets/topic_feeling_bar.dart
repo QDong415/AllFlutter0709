@@ -1,0 +1,340 @@
+import 'dart:math' as math;
+
+import 'package:all_flutter0709/app/theme/app_palette.dart';
+import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
+import 'package:flutter/material.dart';
+
+/// 动态表态条。一行最多 5 个，不横向滚动。
+class TopicFeelingBar extends StatefulWidget {
+  const TopicFeelingBar({
+    super.key,
+    required this.feelingModelList,
+    this.animatedFeelingId,
+    this.animationNonce = 0,
+    this.padding = const EdgeInsets.fromLTRB(16, 10, 16, 0),
+    this.onFeelingTap,
+  });
+
+  /// 要展示的表态。超过 [maxCount] 只显示前面的。
+  final List<FeelingModel> feelingModelList;
+
+  /// 本次需要播放回弹动画的表情。
+  final String? animatedFeelingId;
+
+  /// 每次选择表情后递增，确保连续选择同一表情也能重新播放。
+  final int animationNonce;
+
+  final EdgeInsetsGeometry padding;
+  final ValueChanged<FeelingModel>? onFeelingTap;
+
+  /// 一条动态最多展示的表态个数。
+  static const int maxCount = 5;
+
+  @override
+  State<TopicFeelingBar> createState() => _TopicFeelingBarState();
+}
+
+class _TopicFeelingBarState extends State<TopicFeelingBar> {
+  String? _animatedFeelingId;
+  int _animationNonce = 0;
+
+  @override
+  void didUpdateWidget(TopicFeelingBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animationNonce == oldWidget.animationNonce) {
+      return;
+    }
+    _animatedFeelingId = widget.animatedFeelingId;
+    _animationNonce = widget.animationNonce;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.feelingModelList.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final count = widget.feelingModelList.length > TopicFeelingBar.maxCount
+        ? TopicFeelingBar.maxCount
+        : widget.feelingModelList.length;
+    final chips = <Widget>[
+      for (var index = 0; index < count; index++) ...[
+        if (index > 0) const SizedBox(width: 8),
+        TopicFeelingTagItemView(
+          key: ValueKey(widget.feelingModelList[index].id),
+          feelingModel: widget.feelingModelList[index],
+          animationNonce:
+              widget.feelingModelList[index].id == _animatedFeelingId
+              ? _animationNonce
+              : 0,
+          onTap: widget.onFeelingTap == null
+              ? null
+              : () => widget.onFeelingTap!(widget.feelingModelList[index]),
+        ),
+      ],
+    ];
+
+    return Padding(
+      padding: widget.padding,
+      child: SizedBox(
+        height: 36,
+        width: double.infinity,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(mainAxisSize: MainAxisSize.min, children: chips),
+        ),
+      ),
+    );
+  }
+}
+
+/// 单个表态胶囊：循环表情加人数。
+class TopicFeelingTagItemView extends StatefulWidget {
+  const TopicFeelingTagItemView({
+    super.key,
+    required this.feelingModel,
+    this.animationNonce = 0,
+    this.onTap,
+  });
+
+  final FeelingModel feelingModel;
+  final int animationNonce;
+  final VoidCallback? onTap;
+
+  @override
+  State<TopicFeelingTagItemView> createState() =>
+      _TopicFeelingTagItemViewState();
+}
+
+class _TopicFeelingTagItemViewState extends State<TopicFeelingTagItemView>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+  late final Animation<double> _bubbleOpacity;
+  late final Animation<double> _bubbleRotation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2700),
+    );
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1,
+          end: 2.2,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 300,
+      ),
+      TweenSequenceItem(tween: ConstantTween<double>(2.2), weight: 1800),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 2.2,
+          end: 0.92,
+        ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+        weight: 400,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.92,
+          end: 1,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 200,
+      ),
+    ]).animate(_controller);
+    _bubbleOpacity = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0,
+          end: 1,
+        ).chain(CurveTween(curve: Curves.easeOut)),
+        weight: 150,
+      ),
+      TweenSequenceItem(tween: ConstantTween<double>(1), weight: 2300),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1,
+          end: 0,
+        ).chain(CurveTween(curve: Curves.easeIn)),
+        weight: 250,
+      ),
+    ]).animate(_controller);
+    _bubbleRotation = TweenSequence<double>([
+      _rotationStep(0, -10, 400),
+      _rotationStep(-10, 10, 500),
+      _rotationStep(10, -8, 500),
+      _rotationStep(-8, 7, 500),
+      _rotationStep(7, -5, 400),
+      _rotationStep(-5, 0, 400),
+    ]).animate(_controller);
+    if (widget.animationNonce > 0) {
+      _controller.forward();
+    }
+  }
+
+  TweenSequenceItem<double> _rotationStep(
+    double beginDegrees,
+    double endDegrees,
+    double weight,
+  ) {
+    return TweenSequenceItem<double>(
+      tween: Tween<double>(
+        begin: beginDegrees * math.pi / 180,
+        end: endDegrees * math.pi / 180,
+      ).chain(CurveTween(curve: Curves.easeInOutSine)),
+      weight: weight,
+    );
+  }
+
+  @override
+  void didUpdateWidget(TopicFeelingTagItemView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animationNonce > 0 &&
+        widget.animationNonce != oldWidget.animationNonce) {
+      _controller.forward(from: 0);
+    } else if (widget.animationNonce == 0 && oldWidget.animationNonce > 0) {
+      _controller.stop();
+      _controller.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isDark = palette.brightness == Brightness.dark;
+
+    return Material(
+      color: isDark ? const Color(0xFF4A4A4A) : const Color(0xFFF3F4F6),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(width: 24, height: 24),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${widget.feelingModel.count}',
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1.1,
+                      fontWeight: FontWeight.w500,
+                      color: isDark
+                          ? palette.secondaryText
+                          : const Color(0xFF666666),
+                    ),
+                  ),
+                ],
+              ),
+              Positioned(
+                left: -6,
+                top: -66,
+                child: IgnorePointer(
+                  child: FadeTransition(
+                    opacity: _bubbleOpacity,
+                    child: AnimatedBuilder(
+                      animation: _bubbleRotation,
+                      builder: (context, child) {
+                        return Transform.rotate(
+                          angle: _bubbleRotation.value,
+                          alignment: Alignment.bottomLeft,
+                          child: child,
+                        );
+                      },
+                      child: RepaintBoundary(
+                        child: _FeelingTooltipBubble(
+                          label: widget.feelingModel.displayName,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                top: 0,
+                child: ScaleTransition(
+                  scale: _scale,
+                  child: RepaintBoundary(
+                    child: Image.asset(
+                      widget.feelingModel.image,
+                      width: 24,
+                      height: 24,
+                      gaplessPlayback: true,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeelingTooltipBubble extends StatelessWidget {
+  const _FeelingTooltipBubble({required this.label});
+
+  static const _width = 83.0;
+  static const _height = 54.5;
+  static const _lightAsset = 'assets/icons/topic/feeling_tooltip_bubble.png';
+  static const _darkAsset =
+      'assets/icons/topic/feeling_tooltip_bubble_dark.png';
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.palette.brightness == Brightness.dark;
+    return SizedBox(
+      width: _width,
+      height: _height,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Image.asset(
+              isDark ? _darkAsset : _lightAsset,
+              fit: BoxFit.fill,
+            ),
+          ),
+          Positioned(
+            left: 10,
+            right: 10,
+            top: 8,
+            height: 25,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: isDark ? Colors.white : const Color(0xFF333333),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

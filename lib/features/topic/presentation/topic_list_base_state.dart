@@ -4,12 +4,15 @@ import 'package:all_flutter0709/app/router/app_routes.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/app/theme/app_dimens.dart';
 import 'package:all_flutter0709/core/account/account_guard.dart';
+import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:all_flutter0709/features/topic/data/topic_repository.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_delete_helper.dart';
+import 'package:all_flutter0709/features/topic/presentation/helpers/topic_feeling_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_like_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_share_to_chat_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_audio_list_scroll_notify.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feeling_sheet.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_item_widget.dart';
 import 'package:all_flutter0709/features/user/presentation/helpers/user_detail_navigation.dart';
 import 'package:all_flutter0709/features/user/presentation/warning_report_page.dart';
@@ -33,6 +36,8 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
 
   final List<TopicModel> _topics = <TopicModel>[];
   final Set<String> _likingTopicIds = <String>{};
+  final Map<String, String> _animatedFeelingIds = <String, String>{};
+  final Map<String, int> _feelingAnimationNonces = <String, int>{};
 
   int _nextPage = 1;
   bool _hasMore = true;
@@ -42,6 +47,7 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
   String? _listAnchorTid;
   StreamSubscription<Tid>? _deletedTidSubscription;
   StreamSubscription<TopicLikeEvent>? _topicLikeSubscription;
+  StreamSubscription<TopicFeelingEvent>? _topicFeelingSubscription;
 
   /// 从详情等页面返回后递增，驱动列表内视频重新同步播放。
   int _videoResumeNonce = 0;
@@ -92,6 +98,9 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     _topicLikeSubscription = TopicLikeHelper.controller.stream.listen(
       _onTopicLiked,
     );
+    _topicFeelingSubscription = TopicFeelingHelper.stream.listen(
+      _onTopicFeeling,
+    );
     requestList(isRefresh: true);
   }
 
@@ -99,6 +108,7 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
   void dispose() {
     _deletedTidSubscription?.cancel();
     _topicLikeSubscription?.cancel();
+    _topicFeelingSubscription?.cancel();
     super.dispose();
   }
 
@@ -194,6 +204,23 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     });
   }
 
+  void _onTopicFeeling(TopicFeelingEvent event) {
+    if (!mounted) {
+      return;
+    }
+    final index = _topics.indexWhere((item) => item.tid == event.tid);
+    if (index == -1) {
+      return;
+    }
+    setState(() {
+      _topics[index] = _topics[index].copyWith(
+        feelingModelList: event.feelingModelList,
+      );
+      _animatedFeelingIds[event.tid] = event.animatedFeelingId;
+      _feelingAnimationNonces[event.tid] = event.animationNonce;
+    });
+  }
+
   void _removeTopicByTid(Tid tid) {
     if (!mounted) {
       return;
@@ -245,6 +272,9 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
                 listener: this,
                 playVideo: isInView,
                 videoResumeNonce: _videoResumeNonce,
+                animatedFeelingId: _animatedFeelingIds[topicModel.tid],
+                feelingAnimationNonce:
+                    _feelingAnimationNonces[topicModel.tid] ?? 0,
               );
             },
           )
@@ -252,6 +282,8 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
             topicModel: topicModel,
             listener: this,
             videoResumeNonce: _videoResumeNonce,
+            animatedFeelingId: _animatedFeelingIds[topicModel.tid],
+            feelingAnimationNonce: _feelingAnimationNonces[topicModel.tid] ?? 0,
           );
 
     return Column(
@@ -354,6 +386,32 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     unawaited(
       const TopicShareToChatHelper().share(context: context, topicModel: topic),
     );
+  }
+
+  @override
+  Future<void> onFeelingTap(TopicModel topic) async {
+    final reaction = await showTopicFeelingSheet(context);
+    if (!mounted || reaction == null) {
+      return;
+    }
+    final index = _topics.indexWhere((item) => item.tid == topic.tid);
+    if (index == -1) {
+      return;
+    }
+    TopicFeelingHelper.addReaction(_topics[index], reaction);
+  }
+
+  @override
+  Future<void> onFeelingItemTap(TopicModel topic, FeelingModel feeling) async {
+    await Future<void>.delayed(TopicFeelingHelper.animationDelay);
+    if (!mounted) {
+      return;
+    }
+    final index = _topics.indexWhere((item) => item.tid == topic.tid);
+    if (index == -1) {
+      return;
+    }
+    TopicFeelingHelper.addFeeling(_topics[index], feeling);
   }
 
   @override

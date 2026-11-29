@@ -1,5 +1,6 @@
 import 'package:all_flutter0709/core/account/user_type.dart';
 import 'package:all_flutter0709/core/utils/value_util.dart';
+import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 
 abstract final class _TopicJsonParser {
   static int parseInt(Object? value, {int fallback = 0}) {
@@ -205,10 +206,12 @@ class TopicModel {
     required this.isLiked,
     required this.likeCount,
     required this.commentCount,
+    this.shareCount = 0,
     required this.createTime,
     required this.displayTime,
     required this.pictures,
     required this.comments,
+    this.feelingModelList = const <FeelingModel>[],
     this.content,
     this.avatar,
     this.videoUrl,
@@ -226,10 +229,16 @@ class TopicModel {
   final bool isLiked;
   final int likeCount;
   final int commentCount;
+
+  /// 分享次数。
+  final int shareCount;
   final int createTime;
   final String displayTime;
   final List<TopicPictureModel> pictures;
   final List<TopicCommentModel> comments;
+
+  /// 表态。现在是写死的预览数据。
+  final List<FeelingModel> feelingModelList;
   final String? content;
   final String? avatar;
   final String? videoUrl;
@@ -278,10 +287,12 @@ class TopicModel {
       isLiked: _TopicJsonParser.parseBoolLike(json['like']),
       likeCount: _TopicJsonParser.parseInt(json['likecount']),
       commentCount: _TopicJsonParser.parseInt(json['commentcount']),
+      shareCount: _TopicJsonParser.parseInt(json['sharecount']),
       createTime: _TopicJsonParser.parseInt(json['create_time']),
       displayTime: _formatTime(_TopicJsonParser.parseInt(json['create_time'])),
       pictures: parsePictures(json['pictures']),
       comments: _parseComments(json['comments']),
+      feelingModelList: FeelingModel.previewList,
       videoUrl: ValueUtil.getVideoUrlByFileName(
         _TopicJsonParser.parseNullableString(json['videourl']),
       ),
@@ -301,10 +312,12 @@ class TopicModel {
     bool? isLiked,
     int? likeCount,
     int? commentCount,
+    int? shareCount,
     int? createTime,
     String? displayTime,
     List<TopicPictureModel>? pictures,
     List<TopicCommentModel>? comments,
+    List<FeelingModel>? feelingModelList,
     String? content,
     String? avatar,
     String? videoUrl,
@@ -322,10 +335,12 @@ class TopicModel {
       isLiked: isLiked ?? this.isLiked,
       likeCount: likeCount ?? this.likeCount,
       commentCount: commentCount ?? this.commentCount,
+      shareCount: shareCount ?? this.shareCount,
       createTime: createTime ?? this.createTime,
       displayTime: displayTime ?? this.displayTime,
       pictures: pictures ?? this.pictures,
       comments: comments ?? this.comments,
+      feelingModelList: feelingModelList ?? this.feelingModelList,
       content: content ?? this.content,
       avatar: avatar ?? this.avatar,
       videoUrl: videoUrl ?? this.videoUrl,

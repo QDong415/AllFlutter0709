@@ -9,15 +9,19 @@ import 'package:all_flutter0709/features/gift/presentation/topic_received_gift_s
 import 'package:all_flutter0709/features/common/widget/round_icon_label_chip.dart';
 import 'package:all_flutter0709/features/comment/data/comment_repository.dart';
 import 'package:all_flutter0709/features/comment/presentation/widgets/comment_section.dart';
+import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:all_flutter0709/features/topic/data/topic_repository.dart';
 import 'package:all_flutter0709/features/topic/presentation/controllers/topic_audio_play_controller.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_delete_helper.dart';
-import 'package:all_flutter0709/features/topic/presentation/helpers/topic_like_helper.dart';
+import 'package:all_flutter0709/features/topic/presentation/helpers/topic_feeling_helper.dart';
+import 'package:all_flutter0709/features/topic/presentation/helpers/topic_share_to_chat_helper.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_action_count_item_view.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_content_text.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feed_audio_bar.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feed_video_player.dart';
-import 'package:all_flutter0709/features/topic/presentation/widgets/topic_like_button.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feeling_bar.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feeling_sheet.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_more_button.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_picture_grid.dart';
 import 'package:all_flutter0709/features/user/presentation/helpers/user_detail_navigation.dart';
@@ -46,12 +50,13 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
 
   TopicModel? _topicModel;
   bool _isLoading = true;
-  bool _isLiking = false;
   String? _errorText;
   final GlobalKey<TopicReceivedGiftStripState> _giftStripKey =
       GlobalKey<TopicReceivedGiftStripState>();
   StreamSubscription<Tid>? _deletedTidSubscription;
-  StreamSubscription<TopicLikeEvent>? _topicLikeSubscription;
+  StreamSubscription<TopicFeelingEvent>? _topicFeelingSubscription;
+  String? _animatedFeelingId;
+  int _feelingAnimationNonce = 0;
 
   String get _resolvedTid =>
       (widget.topicModel?.tid ?? widget.tid ?? '').trim();
@@ -62,8 +67,8 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     _deletedTidSubscription = TopicDeleteHelper.controller.stream.listen(
       _onTopicDeleted,
     );
-    _topicLikeSubscription = TopicLikeHelper.controller.stream.listen(
-      _onTopicLiked,
+    _topicFeelingSubscription = TopicFeelingHelper.stream.listen(
+      _onTopicFeeling,
     );
     _topicModel = widget.topicModel;
     if (_topicModel == null) {
@@ -84,7 +89,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
   @override
   void dispose() {
     _deletedTidSubscription?.cancel();
-    _topicLikeSubscription?.cancel();
+    _topicFeelingSubscription?.cancel();
     super.dispose();
   }
 
@@ -160,24 +165,41 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     );
   }
 
-  Future<void> _toggleLike() async {
+  void _shareTopic() {
     final topicModel = _topicModel;
-    if (topicModel == null || _isLiking) return;
-    if (!context.ensureLoggedIn()) return;
-
-    _isLiking = true;
-    try {
-      await TopicLikeHelper.toggle(
-        tid: topicModel.tid,
-        isLiked: topicModel.isLiked,
-        likeCount: topicModel.likeCount,
-      );
-    } catch (error) {
-      if (!mounted) return;
-      AppToast.show(context, error.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      _isLiking = false;
+    if (topicModel == null) {
+      return;
     }
+    unawaited(
+      const TopicShareToChatHelper().share(
+        context: context,
+        topicModel: topicModel,
+      ),
+    );
+  }
+
+  Future<void> _selectFeeling() async {
+    final reaction = await showTopicFeelingSheet(context);
+    if (!mounted || reaction == null) {
+      return;
+    }
+    final topicModel = _topicModel;
+    if (topicModel == null) {
+      return;
+    }
+    TopicFeelingHelper.addReaction(topicModel, reaction);
+  }
+
+  Future<void> _tapFeelingItem(FeelingModel feelingModel) async {
+    await Future<void>.delayed(TopicFeelingHelper.animationDelay);
+    if (!mounted) {
+      return;
+    }
+    final topicModel = _topicModel;
+    if (topicModel == null) {
+      return;
+    }
+    TopicFeelingHelper.addFeeling(topicModel, feelingModel);
   }
 
   Future<void> _deleteTopic() async {
@@ -199,26 +221,6 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     }
   }
 
-  void _onTopicLiked(TopicLikeEvent event) {
-    if (!mounted) {
-      return;
-    }
-    final topicModel = _topicModel;
-    if (topicModel == null || topicModel.tid != event.tid) {
-      return;
-    }
-    if (topicModel.isLiked == event.isLiked &&
-        topicModel.likeCount == event.likeCount) {
-      return;
-    }
-    setState(() {
-      _topicModel = topicModel.copyWith(
-        isLiked: event.isLiked,
-        likeCount: event.likeCount,
-      );
-    });
-  }
-
   void _onTopicDeleted(Tid tid) {
     if (!mounted) {
       return;
@@ -228,6 +230,19 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
       return;
     }
     context.pop();
+  }
+
+  void _onTopicFeeling(TopicFeelingEvent event) {
+    if (!mounted || _topicModel?.tid != event.tid) {
+      return;
+    }
+    setState(() {
+      _topicModel = _topicModel!.copyWith(
+        feelingModelList: event.feelingModelList,
+      );
+      _animatedFeelingId = event.animatedFeelingId;
+      _feelingAnimationNonce = event.animationNonce;
+    });
   }
 
   void _reportTopic() {
@@ -298,7 +313,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
         onCommentCountChanged: (count) {
           if (!mounted) return;
           setState(() {
-            _topicModel = topicModel.copyWith(commentCount: count);
+            _topicModel = _topicModel?.copyWith(commentCount: count);
           });
         },
         header: Column(
@@ -306,11 +321,14 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
           children: [
             _TopicDetailHeader(
               topic: topicModel,
-              isLoadingDetail: _isLoading,
-              onLikeTap: _toggleLike,
               onGiftTap: () {
                 unawaited(_sendGift(topicModel));
               },
+              onShareTap: _shareTopic,
+              onFeelingTap: _selectFeeling,
+              onFeelingItemTap: _tapFeelingItem,
+              animatedFeelingId: _animatedFeelingId,
+              feelingAnimationNonce: _feelingAnimationNonce,
               onDeleteTap: _deleteTopic,
               onReportTap: _reportTopic,
               onRefreshTap: _errorText == null
@@ -330,18 +348,24 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
 class _TopicDetailHeader extends StatelessWidget {
   const _TopicDetailHeader({
     required this.topic,
-    required this.isLoadingDetail,
-    required this.onLikeTap,
     required this.onGiftTap,
+    required this.onShareTap,
+    required this.onFeelingTap,
+    required this.onFeelingItemTap,
+    required this.animatedFeelingId,
+    required this.feelingAnimationNonce,
     this.onDeleteTap,
     this.onReportTap,
     this.onRefreshTap,
   });
 
   final TopicModel topic;
-  final bool isLoadingDetail;
-  final Future<void> Function() onLikeTap;
   final VoidCallback onGiftTap;
+  final VoidCallback onShareTap;
+  final VoidCallback onFeelingTap;
+  final ValueChanged<FeelingModel> onFeelingItemTap;
+  final String? animatedFeelingId;
+  final int feelingAnimationNonce;
   final VoidCallback? onDeleteTap;
   final VoidCallback? onReportTap;
   final VoidCallback? onRefreshTap;
@@ -358,6 +382,10 @@ class _TopicDetailHeader extends StatelessWidget {
     ).dy;
 
     final palette = context.palette;
+    final feelingCount = topic.feelingModelList.fold<int>(
+      0,
+      (sum, feelingModel) => sum + feelingModel.count,
+    );
     final card = Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
@@ -499,16 +527,16 @@ class _TopicDetailHeader extends StatelessWidget {
             const SizedBox(height: 12),
             TopicPictureGrid(pictures: topic.pictures),
           ],
+          TopicFeelingBar(
+            feelingModelList: topic.feelingModelList,
+            animatedFeelingId: animatedFeelingId,
+            animationNonce: feelingAnimationNonce,
+            padding: const EdgeInsets.only(top: 10),
+            onFeelingTap: onFeelingItemTap,
+          ),
           const SizedBox(height: 14),
           Row(
             children: [
-              RoundIconLabelChip(
-                icon: Icons.mode_comment_outlined,
-                label: topic.commentCount > 0
-                    ? '评论 ${topic.commentCount}'
-                    : '评论',
-              ),
-              const SizedBox(width: 10),
               GestureDetector(
                 onTap: onGiftTap,
                 child: const RoundIconLabelChip(
@@ -516,20 +544,26 @@ class _TopicDetailHeader extends StatelessWidget {
                   label: '送礼',
                 ),
               ),
-              const SizedBox(width: 10),
-              RoundIconLabelChip(
-                icon: Icons.tag_rounded,
-                label: 'tid ${topic.tid}',
-              ),
               const Spacer(),
-              Opacity(
-                opacity: isLoadingDetail ? 0.7 : 1,
-                child: TopicLikeButton(
-                  isLiked: topic.isLiked,
-                  likeCount: topic.likeCount,
-                  fontSize: 14,
-                  iconSize: 18,
-                  onTap: onLikeTap,
+              // 按钮自带 10 的点击留白。右移后，图标和数字仍对齐卡片 16 的内容边距。
+              Transform.translate(
+                offset: const Offset(10, 0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TopicActionCountItemView(
+                      asset: TopicActionCountItemView.feelingAsset,
+                      count: feelingCount,
+                      color: palette.ink,
+                      onTap: onFeelingTap,
+                    ),
+                    TopicActionCountItemView(
+                      asset: TopicActionCountItemView.shareAsset,
+                      count: topic.shareCount,
+                      color: palette.ink,
+                      onTap: onShareTap,
+                    ),
+                  ],
                 ),
               ),
             ],

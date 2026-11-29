@@ -1,11 +1,13 @@
 import 'package:all_flutter0709/app/theme/app_dimens.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
+import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_action_count_item_view.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_comment_preview_list.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feeling_bar.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_content_text.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feed_audio_bar.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feed_video_player.dart';
-import 'package:all_flutter0709/features/topic/presentation/widgets/topic_like_button.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_more_button.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_picture_grid.dart';
 import 'package:all_flutter0709/features/user/presentation/widgets/user_ai_tag.dart';
@@ -17,6 +19,10 @@ abstract class TopicItemActionListener {
   Future<void> onItemTap(TopicModel topic);
 
   void onShareTap(TopicModel topic);
+
+  Future<void> onFeelingTap(TopicModel topic);
+
+  Future<void> onFeelingItemTap(TopicModel topic, FeelingModel feeling);
 
   void onAvatarTap(TopicModel topic);
 
@@ -53,6 +59,8 @@ class TopicItemWidget extends StatelessWidget {
     this.listener,
     this.playVideo = false,
     this.videoResumeNonce = 0,
+    this.animatedFeelingId,
+    this.feelingAnimationNonce = 0,
   });
 
   final TopicModel topicModel;
@@ -64,15 +72,19 @@ class TopicItemWidget extends StatelessWidget {
   /// 从详情返回等场景递增，迫使内嵌视频重新同步播放状态。
   final int videoResumeNonce;
 
+  final String? animatedFeelingId;
+  final int feelingAnimationNonce;
+
   @override
   Widget build(BuildContext context) {
     final avatarUrl = topicModel.avatar ?? '';
     final content = topicModel.content?.trim() ?? '';
     final videoUrl = topicModel.videoUrl?.trim() ?? '';
     final hasVideo = videoUrl.isNotEmpty;
-    final commentCount = topicModel.commentCount > 0
-        ? topicModel.commentCount
-        : 0;
+    final feelingCount = topicModel.feelingModelList.fold<int>(
+      0,
+      (sum, feelingModel) => sum + feelingModel.count,
+    );
     const avatarSize = 40.0;
     final avatarTop = VipHaloAvatar.avatarOrigin(
       size: avatarSize,
@@ -235,44 +247,54 @@ class TopicItemWidget extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 8),
-            Divider(
-              height: AppDimens.dividerThickness,
-              thickness: AppDimens.dividerThickness,
-              color: palette.divider,
+            TopicFeelingBar(
+              feelingModelList: topicModel.feelingModelList,
+              animatedFeelingId: animatedFeelingId,
+              animationNonce: feelingAnimationNonce,
+              onFeelingTap: (feeling) {
+                listener?.onFeelingItemTap(topicModel, feeling);
+              },
             ),
+            const SizedBox(height: 8),
             SizedBox(
-              height: 48,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _ActionButton(
-                    icon: Icon(
-                      Icons.share_outlined,
-                      size: 18,
-                      color: palette.secondaryText,
+              height: 44,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 16, right: 6),
+                child: Row(
+                  children: [
+                    const Text('🎁', style: TextStyle(fontSize: 18, height: 1)),
+                    const SizedBox(width: 4),
+                    Text(
+                      '0',
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1,
+                        color: palette.secondaryText,
+                      ),
                     ),
-                    text: '分享',
-                    onTap: () => listener?.onShareTap(topicModel),
-                  ),
-                  _ActionButton(
-                    icon: Icon(
-                      Icons.mode_comment_outlined,
-                      size: 18,
-                      color: palette.secondaryText,
+                    const Spacer(),
+                    TopicActionCountItemView(
+                      asset: TopicActionCountItemView.feelingAsset,
+                      count: feelingCount,
+                      color: palette.ink,
+                      onTap: () {
+                        listener?.onFeelingTap(topicModel);
+                      },
                     ),
-                    text: commentCount > 0 ? '评论 $commentCount' : '评论',
-                    onTap: () => listener?.onCommentTap(topicModel),
-                  ),
-                  Expanded(
-                    child: TopicLikeButton(
-                      isLiked: topicModel.isLiked,
-                      likeCount: topicModel.likeCount,
-                      onTap: () => listener?.onLikeTap(topicModel),
-                      mainAxisSize: MainAxisSize.min,
+                    TopicActionCountItemView(
+                      asset: TopicActionCountItemView.commentAsset,
+                      count: topicModel.commentCount,
+                      color: palette.ink,
+                      onTap: () => listener?.onCommentTap(topicModel),
                     ),
-                  ),
-                ],
+                    TopicActionCountItemView(
+                      asset: TopicActionCountItemView.shareAsset,
+                      count: topicModel.shareCount,
+                      color: palette.ink,
+                      onTap: () => listener?.onShareTap(topicModel),
+                    ),
+                  ],
+                ),
               ),
             ),
             Divider(
@@ -288,42 +310,5 @@ class TopicItemWidget extends StatelessWidget {
       return card;
     }
     return TopicAudioVisibility(playKey: topicModel.tid, child: card);
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.text,
-    required this.onTap,
-  });
-
-  final Widget icon;
-  final String text;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          splashColor: const Color(0xFFF5F5F7),
-          highlightColor: const Color(0xFFF5F5F7),
-          onTap: onTap,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              icon,
-              const SizedBox(width: 4),
-              Text(
-                text,
-                style: const TextStyle(color: Colors.grey, fontSize: 15),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
