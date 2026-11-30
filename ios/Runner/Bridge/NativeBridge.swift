@@ -1,4 +1,5 @@
 import Flutter
+import StoreKit
 import UIKit
 import UserNotifications
 
@@ -16,6 +17,7 @@ final class NativeBridge: NSObject, FlutterStreamHandler {
 
   private static let apiPing = "ping"
   private static let apiGetDeviceInfo = "getDeviceInfo"
+  private static let apiGetAppStoreCountryCode = "getAppStoreCountryCode"
   private static let apiEmitDemo = "emitDemo"
   private static let apiShowGetuiOnlineNotification =
     "showGetuiOnlineNotification"
@@ -86,6 +88,8 @@ final class NativeBridge: NSObject, FlutterStreamHandler {
       result("pong")
     case NativeBridge.apiGetDeviceInfo:
       result(buildDeviceInfo())
+    case NativeBridge.apiGetAppStoreCountryCode:
+      result(appStoreCountryCode())
     case NativeBridge.apiEmitDemo:
       emitDemo()
       result(true)
@@ -103,6 +107,20 @@ final class NativeBridge: NSObject, FlutterStreamHandler {
         )
       )
     }
+  }
+
+  /// App Store 店面代码（ISO 3166-1 alpha-3，中国大陆为 CHN）。
+  private func appStoreCountryCode() -> String {
+    if let storefront = SKPaymentQueue.default().storefront {
+      let code = storefront.countryCode.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !code.isEmpty {
+        return code
+      }
+    }
+    if #available(iOS 16, *) {
+      return Locale.current.region?.identifier ?? ""
+    }
+    return Locale.current.regionCode ?? ""
   }
 
   private func buildDeviceInfo() -> [String: Any] {

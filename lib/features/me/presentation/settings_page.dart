@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:all_flutter0709/app/router/app_routes.dart';
 import 'package:all_flutter0709/app/theme/app_colors.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/app/theme/app_theme_preference.dart';
 import 'package:all_flutter0709/core/account/account_guard.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
+import 'package:all_flutter0709/features/me/presentation/helpers/ios_app_update_helper.dart';
 import 'package:all_flutter0709/features/me/presentation/helpers/me_account_helper.dart';
 import 'package:all_flutter0709/features/user/data/models/user_extend_model.dart';
 import 'package:all_flutter0709/features/user/data/user_repository.dart';
@@ -177,9 +180,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       final info = await PackageInfo.fromPlatform();
       final latest = await _userRepository.getLastVersion();
       if (!mounted) return;
-      final newer = _compareVersion(info.version, latest.name) < 0;
+      final newer = Platform.isIOS
+          ? IosAppUpdateHelper.compareVersion(info.version, latest.name) < 0
+          : _compareVersion(info.version, latest.name) < 0;
       if (!newer) {
         AppToast.show(context, '已是最新版本');
+        return;
+      }
+      if (Platform.isIOS) {
+        final mainlandChina =
+            await IosAppUpdateHelper.resolveMainlandChinaAppStore();
+        if (!mounted) return;
+        await IosAppUpdateHelper.showUpdateDialog(
+          context: context,
+          latest: latest,
+          mainlandChinaAppStore: mainlandChina,
+        );
         return;
       }
       await showDialog<void>(

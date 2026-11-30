@@ -36,6 +36,12 @@ class NativeBridge {
     return result == true;
   }
 
+  /// iOS App Store 店面国家/地区码；失败或非 iOS 返回空字符串。
+  Future<String> getAppStoreCountryCode() async {
+    final result = await call<String>(api: NativeApis.getAppStoreCountryCode);
+    return result?.trim() ?? '';
+  }
+
   /// iOS 后台收到个推在线透传时，请求原生展示本地通知。
   Future<bool> showGetuiOnlineNotification({
     required String title,
