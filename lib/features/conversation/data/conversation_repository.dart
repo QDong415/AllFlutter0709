@@ -189,7 +189,7 @@ class ConversationRepository {
   sendPendingLiveImageMessage({
     required AccountModel account,
     required ConversationMessage message,
-    required Future<File> Function() prepareVideoFile,
+    required Future<File?> Function() prepareVideoFile,
     int peerGender = 0,
     ValueChanged<ConversationMessage>? onMessageUpdated,
     ValueChanged<int>? onProgress,

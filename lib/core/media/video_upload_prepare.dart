@@ -44,6 +44,8 @@ class VideoUploadPrepare {
   ///
   /// [force] 为 true 时忽略长边，一律转成 720p H.264。Live 配对视频用这个，
   /// 避免 1080p 的 HEVC 原片直接上传。
+  /// [normalizeVideoTransform] 仅供 iOS Live 使用，把轨道旋转、缩放和位移
+  /// 烘焙进紧贴有效画面的输出画布。
   /// [allowOriginalFallback] 为 false 时，压缩失败不再改发原片。
   /// [owner] 用来让取消只打断这一次压缩，避免误停队列里另一条正在压的视频。
   static Future<File> prepare({
@@ -54,6 +56,7 @@ class VideoUploadPrepare {
     bool Function()? isCancelled,
     bool force = false,
     bool allowOriginalFallback = true,
+    bool normalizeVideoTransform = false,
   }) {
     if (!force && !needsCompress(width: width, height: height)) {
       return Future<File>.value(source);
@@ -64,6 +67,7 @@ class VideoUploadPrepare {
         owner: owner,
         isCancelled: isCancelled,
         allowOriginalFallback: allowOriginalFallback,
+        normalizeVideoTransform: normalizeVideoTransform,
       ),
     );
   }
@@ -89,6 +93,7 @@ class VideoUploadPrepare {
     required Object? owner,
     required bool Function()? isCancelled,
     required bool allowOriginalFallback,
+    required bool normalizeVideoTransform,
   }) async {
     if (isCancelled?.call() == true) {
       throw const VideoPrepareCancelled();
@@ -102,7 +107,10 @@ class VideoUploadPrepare {
       if (isCancelled?.call() == true) {
         throw const VideoPrepareCancelled();
       }
-      final compressed = await _compress(source);
+      final compressed = await _compress(
+        source,
+        normalizeVideoTransform: normalizeVideoTransform,
+      );
       if (isCancelled?.call() == true) {
         throw const VideoPrepareCancelled();
       }
@@ -132,12 +140,16 @@ class VideoUploadPrepare {
     }
   }
 
-  static Future<File> _compress(File source) async {
+  static Future<File> _compress(
+    File source, {
+    required bool normalizeVideoTransform,
+  }) async {
     final info = await VideoCompress.compressVideo(
       source.path,
       quality: VideoQuality.Res1280x720Quality,
       deleteOrigin: false,
       includeAudio: true,
+      normalizeVideoTransform: normalizeVideoTransform,
     );
     final fromFile = info?.file;
     if (fromFile != null &&

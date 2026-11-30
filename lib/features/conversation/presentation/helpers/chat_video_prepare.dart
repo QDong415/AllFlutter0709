@@ -99,11 +99,15 @@ class ChatVideoPrepare {
   }
 
   /// 导出 Live 配对视频，强制压成 H.264，再放到 [destination]。
-  static Future<File> prepareLive({
+  static Future<File?> prepareLive({
     required AssetEntity asset,
     required File destination,
   }) async {
     final prepared = await LivePhotoExport.compressedPairedVideo(asset: asset);
+    if (prepared == null) {
+      ChatSendLog.d('实况视频转码失败，按静态图片发送');
+      return null;
+    }
     final output = await _place(prepared, destination);
     ChatSendLog.d('实况视频压缩完成 ${output.path} bytes=${await output.length()}');
     return output;

@@ -110,6 +110,8 @@ extension Compress on IVideoCompress {
   /// you can choose its quality by [quality],
   /// determine whether to delete his source file by [deleteOrigin]
   /// optional parameters [startTime] [duration] [includeAudio] [frameRate]
+  /// [normalizeVideoTransform] is used by iOS Live Photo export to bake the
+  /// track transform into a tightly fitted output canvas.
   ///
   /// ## example
   /// ```dart
@@ -127,6 +129,7 @@ extension Compress on IVideoCompress {
     int? duration,
     bool? includeAudio,
     int frameRate = 30,
+    bool normalizeVideoTransform = false,
   }) async {
     if (isCompressing) {
       throw StateError('''VideoCompress Error: 
@@ -141,18 +144,22 @@ extension Compress on IVideoCompress {
 
     // ignore: invalid_use_of_protected_member
     setProcessingStatus(true);
-    final jsonStr = await _invoke<String>('compressVideo', {
-      'path': path,
-      'quality': quality.index,
-      'deleteOrigin': deleteOrigin,
-      'startTime': startTime,
-      'duration': duration,
-      'includeAudio': includeAudio,
-      'frameRate': frameRate,
-    });
-
-    // ignore: invalid_use_of_protected_member
-    setProcessingStatus(false);
+    String? jsonStr;
+    try {
+      jsonStr = await _invoke<String>('compressVideo', {
+        'path': path,
+        'quality': quality.index,
+        'deleteOrigin': deleteOrigin,
+        'startTime': startTime,
+        'duration': duration,
+        'includeAudio': includeAudio,
+        'frameRate': frameRate,
+        'normalizeVideoTransform': normalizeVideoTransform,
+      });
+    } finally {
+      // ignore: invalid_use_of_protected_member
+      setProcessingStatus(false);
+    }
 
     if (jsonStr != null) {
       final jsonMap = json.decode(jsonStr);

@@ -45,8 +45,13 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
   var _startToken = 0;
   ImageStream? _coverStream;
   ImageStreamListener? _coverListener;
+  ImageStream? _placeholderStream;
+  ImageStreamListener? _placeholderListener;
   ImageProvider<Object>? _resolvedCover;
+  ImageProvider<Object>? _resolvedPlaceholder;
   Size? _coverSize;
+  Size? _placeholderSize;
+  bool _videoVisible = false;
 
   @override
   void initState() {
@@ -60,6 +65,7 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _resolveCover();
+    _resolvePlaceholder();
   }
 
   @override
@@ -67,6 +73,9 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
     super.didUpdateWidget(oldWidget);
     if (widget.coverImageProvider != oldWidget.coverImageProvider) {
       _resolveCover();
+    }
+    if (widget.placeholderImageProvider != oldWidget.placeholderImageProvider) {
+      _resolvePlaceholder();
     }
     if (widget.videoUrl != oldWidget.videoUrl ||
         widget.videoPath != oldWidget.videoPath) {
@@ -87,9 +96,11 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
   void dispose() {
     _startToken++;
     _stopListeningToCover();
+    _stopListeningToPlaceholder();
     final controller = _controller;
     _controller = null;
     if (controller != null) {
+      controller.removeListener(_onControllerTick);
       unawaited(_safeDispose(controller));
     }
     super.dispose();
@@ -105,7 +116,7 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
     final stream = widget.coverImageProvider.resolve(
       createLocalImageConfiguration(context),
     );
-    final listener = ImageStreamListener((info, _) {
+    final listener = ImageStreamListener((info, synchronousCall) {
       final image = info.image;
       final size = Size(image.width.toDouble(), image.height.toDouble());
       if (!mounted || _coverSize == size) {
@@ -128,6 +139,42 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
     _coverListener = null;
   }
 
+  void _resolvePlaceholder() {
+    final provider = widget.placeholderImageProvider;
+    if (_resolvedPlaceholder == provider && _placeholderStream != null) {
+      return;
+    }
+    _stopListeningToPlaceholder();
+    _resolvedPlaceholder = provider;
+    _placeholderSize = null;
+    if (provider == null) {
+      return;
+    }
+    final stream = provider.resolve(createLocalImageConfiguration(context));
+    final listener = ImageStreamListener((info, synchronousCall) {
+      final size = Size(
+        info.image.width.toDouble(),
+        info.image.height.toDouble(),
+      );
+      if (mounted && _placeholderSize != size) {
+        setState(() => _placeholderSize = size);
+      }
+    }, onError: (_, _) {});
+    _placeholderStream = stream;
+    _placeholderListener = listener;
+    stream.addListener(listener);
+  }
+
+  void _stopListeningToPlaceholder() {
+    final stream = _placeholderStream;
+    final listener = _placeholderListener;
+    if (stream != null && listener != null) {
+      stream.removeListener(listener);
+    }
+    _placeholderStream = null;
+    _placeholderListener = null;
+  }
+
   Future<void> _safeDispose(VideoPlayerController controller) async {
     try {
       await controller.dispose();
@@ -136,9 +183,12 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
 
   Future<void> _start() async {
     final token = ++_startToken;
+    _videoVisible = false;
+    _failed = false;
     final previous = _controller;
     _controller = null;
     if (previous != null) {
+      previous.removeListener(_onControllerTick);
       await _safeDispose(previous);
     }
     if (!mounted || token != _startToken) {
@@ -159,12 +209,14 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
       controller = VideoPlayerController.networkUrl(Uri.parse(url));
     }
     _controller = controller;
+    controller.addListener(_onControllerTick);
     try {
       await controller.initialize();
       if (!mounted || token != _startToken || _controller != controller) {
         if (_controller == controller) {
           _controller = null;
         }
+        controller.removeListener(_onControllerTick);
         await _safeDispose(controller);
         return;
       }
@@ -182,6 +234,7 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
       if (_controller == controller) {
         _controller = null;
       }
+      controller.removeListener(_onControllerTick);
       await _safeDispose(controller);
       if (mounted && token == _startToken) {
         setState(() => _failed = true);
@@ -216,12 +269,32 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
     controller.pause();
   }
 
+  void _onControllerTick() {
+    final controller = _controller;
+    if (controller == null) {
+      return;
+    }
+    final value = controller.value;
+    final milliseconds = value.position.inMilliseconds;
+    if (!_videoVisible &&
+        widget.active &&
+        value.isInitialized &&
+        value.isPlaying &&
+        !value.isBuffering &&
+        milliseconds > 0) {
+      _videoVisible = true;
+      if (mounted) {
+        setState(() {});
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
     final ready =
         controller != null && controller.value.isInitialized && !_failed;
-    final coverSize = _coverSize;
+    final coverSize = _coverSize ?? _placeholderSize;
     final frameSize =
         coverSize != null && coverSize.width > 0 && coverSize.height > 0
         ? coverSize
@@ -248,16 +321,6 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
                 final landscape = frameSize.width > frameSize.height;
                 return PhotoView.customChild(
                   controller: widget.scaleController,
-                  child: _LiveFrame(
-                    coverSize: displayed,
-                    cover: cover,
-                    video: ready
-                        ? _FillVideo(
-                            controller: controller,
-                            frameSize: displayed,
-                          )
-                        : null,
-                  ),
                   childSize: displayed,
                   backgroundDecoration: const BoxDecoration(
                     color: Colors.transparent,
@@ -277,6 +340,16 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
                       : (_, _, _) {
                           widget.onTap!();
                         },
+                  child: _LiveFrame(
+                    coverSize: displayed,
+                    cover: cover,
+                    video: ready && _videoVisible && widget.active
+                        ? _FillVideo(
+                            controller: controller,
+                            frameSize: displayed,
+                          )
+                        : null,
+                  ),
                 );
               },
             )
@@ -292,7 +365,7 @@ class _GalleryLiveVideoState extends State<GalleryLiveVideo> {
                 fit: BoxFit.contain,
               ),
             ),
-          if (!ready && !_failed && widget.active)
+          if (!_videoVisible && !_failed && widget.active)
             const IgnorePointer(
               child: Center(
                 child: SizedBox.square(
@@ -376,24 +449,12 @@ class _FillVideo extends StatelessWidget {
   }
 }
 
-/// 竖向视频常比静图宽一截，多出来的像素在左边，是黑边。
-/// 这种时候按静图覆盖并把多余宽度从左边裁掉。横图比例接近，直接拉升铺满。
+/// Live 视频在上传前已把轨道变换烘焙进紧贴内容的画布。这里仅把视频铺到
+/// 对应静图的矩形，不再根据个别素材写死额外裁剪比例。
 ({BoxFit fit, Alignment alignment}) videoPlacement({
   required Size video,
   required Size frame,
 }) {
-  final canCompare =
-      video.width > 0 &&
-      video.height > 0 &&
-      frame.width > 0 &&
-      frame.height > 0;
-  final portraitFrame = frame.height > frame.width;
-  final videoWider =
-      canCompare &&
-      video.width / video.height > frame.width / frame.height + 0.01;
-  if (portraitFrame && videoWider) {
-    return (fit: BoxFit.cover, alignment: Alignment.centerRight);
-  }
   return (fit: BoxFit.fill, alignment: Alignment.center);
 }
 
@@ -414,10 +475,7 @@ class _LiveFrame extends StatelessWidget {
     return SizedBox(
       width: coverSize.width,
       height: coverSize.height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [cover, if (current != null) current],
-      ),
+      child: Stack(fit: StackFit.expand, children: [cover, ?current]),
     );
   }
 }
@@ -437,17 +495,25 @@ class _CoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget image = Image(
-      image: imageProvider,
-      fit: fit,
-      gaplessPlayback: true,
-      errorBuilder: (_, _, _) {
-        final placeholder = placeholderImageProvider;
-        if (placeholder == null) {
-          return const SizedBox.shrink();
-        }
-        return Image(image: placeholder, fit: fit);
-      },
+    final placeholder = placeholderImageProvider;
+    Widget image = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (placeholder != null)
+          Image(
+            image: placeholder,
+            fit: fit,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.low,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        Image(
+          image: imageProvider,
+          fit: fit,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      ],
     );
     final tag = heroTag;
     if (tag != null) {

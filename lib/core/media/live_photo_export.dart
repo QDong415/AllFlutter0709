@@ -17,7 +17,9 @@ class LivePhotoExport {
       final file = await asset.loadFile(
         isOrigin: true,
         withSubtype: true,
-        darwinFileType: PMDarwinAVFileType.mp4,
+        // 保留 Live Photo 配对视频的 QuickTime 轨道变换和 clean aperture，
+        // 避免在正式压缩前先经过一次 MOV -> MP4 导出。
+        darwinFileType: PMDarwinAVFileType.mov,
       );
       if (file == null || !await file.exists()) {
         return null;
@@ -33,8 +35,11 @@ class LivePhotoExport {
     }
   }
 
-  /// 导出配对视频并强制压成 720p H.264。读不到或压缩失败时抛出异常。
-  static Future<File> compressedPairedVideo({
+  /// 导出配对视频并在同一次压缩中规范化画布，生成 720p H.264。
+  ///
+  /// 读不到或转码失败时返回 null，由调用方把 Live 降级为普通静态图。
+  /// 主动取消仍抛出 [VideoPrepareCancelled]。
+  static Future<File?> compressedPairedVideo({
     required AssetEntity asset,
     Object? owner,
     bool Function()? isCancelled,
@@ -44,17 +49,25 @@ class LivePhotoExport {
       throw const VideoPrepareCancelled();
     }
     if (paired == null) {
-      throw Exception('实况视频读取失败');
+      return null;
     }
     final oriented = asset.orientatedSize;
-    return VideoUploadPrepare.prepare(
-      source: paired,
-      width: oriented.width.round(),
-      height: oriented.height.round(),
-      owner: owner,
-      isCancelled: isCancelled,
-      force: true,
-      allowOriginalFallback: false,
-    );
+    try {
+      return await VideoUploadPrepare.prepare(
+        source: paired,
+        width: oriented.width.round(),
+        height: oriented.height.round(),
+        owner: owner,
+        isCancelled: isCancelled,
+        force: true,
+        allowOriginalFallback: false,
+        normalizeVideoTransform: true,
+      );
+    } on VideoPrepareCancelled {
+      rethrow;
+    } catch (error) {
+      debugPrint('[LivePhoto] 转码失败，降级静态图: $error');
+      return null;
+    }
   }
 }

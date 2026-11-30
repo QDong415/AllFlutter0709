@@ -42,8 +42,9 @@ public class SwiftVideoCompressPlugin: NSObject, FlutterPlugin {
             let duration = args!["duration"] as? Double
             let includeAudio = args!["includeAudio"] as? Bool
             let frameRate = args!["frameRate"] as? Int
+            let normalizeVideoTransform = args!["normalizeVideoTransform"] as? Bool ?? false
             compressVideo(path, quality, deleteOrigin, startTime, duration, includeAudio,
-                          frameRate, result)
+                          frameRate, normalizeVideoTransform, result)
         case "cancelCompression":
             cancelCompression(result)
         case "deleteAllCache":
@@ -173,15 +174,87 @@ public class SwiftVideoCompressPlugin: NSObject, FlutterPlugin {
         
         return composition    
     }
+
+    /// Builds the one-pass composition used only for Live Photo paired videos.
+    ///
+    /// Live tracks can carry a scaled/translated preferred transform and a clean
+    /// aperture smaller than the encoded raster. A preset-only export may keep
+    /// that transform inside a larger canvas, turning the unused area into black
+    /// pixels. This composition crops to the clean aperture, normalizes the
+    /// transformed bounds to (0, 0), and then scales the visible picture into a
+    /// tightly fitted canvas whose long edge is at most 1280 pixels.
+    private func getNormalizedLiveVideoComposition(_ asset: AVAsset,
+                                                   _ track: AVAssetTrack,
+                                                   _ requestedFrameRate: Int?) -> AVMutableVideoComposition? {
+        let naturalSize = track.naturalSize
+        guard naturalSize.width > 0, naturalSize.height > 0 else {
+            return nil
+        }
+
+        // AVAssetTrack.naturalSize 已经是 clean aperture 的展示尺寸，且轨道
+        // 坐标原点是 (0, 0)。format description 里的 clean aperture origin
+        // 则是相对 encoded raster 的偏移，不能再次用于 layer crop，否则该
+        // 偏移会在旋转后变成左侧/底部黑边。
+        let sourceRect = CGRect(origin: .zero, size: naturalSize)
+
+        let preferredTransform = track.preferredTransform
+        let transformedBounds = sourceRect.applying(preferredTransform).standardized
+        guard transformedBounds.width > 0, transformedBounds.height > 0 else {
+            return nil
+        }
+
+        let maxLongEdge: CGFloat = 1280
+        let longEdge = max(transformedBounds.width, transformedBounds.height)
+        let sizeScale = min(1, maxLongEdge / longEdge)
+        let renderWidth = max(2, floor(transformedBounds.width * sizeScale / 2) * 2)
+        let renderHeight = max(2, floor(transformedBounds.height * sizeScale / 2) * 2)
+        let renderSize = CGSize(width: renderWidth, height: renderHeight)
+        let scaleX = renderWidth / transformedBounds.width
+        let scaleY = renderHeight / transformedBounds.height
+
+        let normalizedTransform = preferredTransform
+            .concatenating(
+                CGAffineTransform(
+                    translationX: -transformedBounds.minX,
+                    y: -transformedBounds.minY
+                )
+            )
+            .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
+
+        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+        layerInstruction.setTransform(normalizedTransform, at: .zero)
+
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(start: .zero, duration: asset.duration)
+        instruction.layerInstructions = [layerInstruction]
+
+        let composition = AVMutableVideoComposition()
+        composition.renderSize = renderSize
+        let sourceFrameRate = track.nominalFrameRate > 0 ? track.nominalFrameRate : 30
+        let frameRate = requestedFrameRate != nil && requestedFrameRate! > 0
+            ? Float(requestedFrameRate!)
+            : sourceFrameRate
+        composition.frameDuration = CMTime(
+            value: 1,
+            timescale: CMTimeScale(max(1, round(frameRate)))
+        )
+        composition.instructions = [instruction]
+        return composition
+    }
     
     private func compressVideo(_ path: String,_ quality: NSNumber,_ deleteOrigin: Bool,_ startTime: Double?,
                                _ duration: Double?,_ includeAudio: Bool?,_ frameRate: Int?,
+                               _ normalizeVideoTransform: Bool,
                                _ result: @escaping FlutterResult) {
         let sourceVideoUrl = Utility.getPathUrl(path)
         let sourceVideoType = "mp4"
         
         let sourceVideoAsset = avController.getVideoAsset(sourceVideoUrl)
-        let sourceVideoTrack = avController.getTrack(sourceVideoAsset)
+        guard let sourceVideoTrack = avController.getTrack(sourceVideoAsset) else {
+            return result(FlutterError(code: channelName,
+                                       message: "compressVideo error",
+                                       details: "Video track not found"))
+        }
 
         let uuid = NSUUID()
         let compressionUrl =
@@ -200,7 +273,7 @@ public class SwiftVideoCompressPlugin: NSObject, FlutterPlugin {
         
         let isIncludeAudio = includeAudio != nil ? includeAudio! : true
         
-        let session = getComposition(isIncludeAudio, timeRange, sourceVideoTrack!)
+        let session = getComposition(isIncludeAudio, timeRange, sourceVideoTrack)
         
         let exporter = AVAssetExportSession(asset: session, presetName: getExportPreset(quality))!
         
@@ -214,7 +287,19 @@ public class SwiftVideoCompressPlugin: NSObject, FlutterPlugin {
             exporter.fileLengthLimit = Int64(maxDurationTime * bitsPerSecond / 8.0)
         }
         
-        if frameRate != nil {
+        if normalizeVideoTransform {
+            guard let videoComposition = getNormalizedLiveVideoComposition(
+                sourceVideoAsset,
+                sourceVideoTrack,
+                frameRate
+            ) else {
+                return result(FlutterError(code: channelName,
+                                           message: "compressVideo error",
+                                           details: "Invalid Live Photo video transform"))
+            }
+            exporter.videoComposition = videoComposition
+            exporter.timeRange = timeRange
+        } else if frameRate != nil {
             let videoComposition = AVMutableVideoComposition(propertiesOf: sourceVideoAsset)
             videoComposition.frameDuration = CMTimeMake(value: 1, timescale: Int32(frameRate!))
             exporter.videoComposition = videoComposition
@@ -237,6 +322,16 @@ public class SwiftVideoCompressPlugin: NSObject, FlutterPlugin {
                 json["isCancel"] = true
                 let jsonString = Utility.keyValueToJson(json)
                 return result(jsonString)
+            }
+            guard exporter.status == .completed else {
+                self.exporter = nil
+                self.stopCommand = false
+                Utility.deleteFile(compressionUrl.absoluteString)
+                return result(FlutterError(
+                    code: self.channelName,
+                    message: "compressVideo error",
+                    details: exporter.error?.localizedDescription ?? "Export failed"
+                ))
             }
             if deleteOrigin {
                 let fileManager = FileManager.default

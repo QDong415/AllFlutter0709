@@ -8,17 +8,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:photo_view/photo_view.dart';
 
 void main() {
-  test('竖向视频比静图宽时从左边裁，横图拉升铺满', () {
+  test('Live 视频只铺满静图矩形，不做固定比例裁剪', () {
     final portrait = videoPlacement(
       video: const Size(1280, 2270),
       frame: const Size(390, 760),
     );
-    expect(portrait.fit, BoxFit.cover);
-    expect(portrait.alignment, Alignment.centerRight);
+    expect(portrait.fit, BoxFit.fill);
+    expect(portrait.alignment, Alignment.center);
 
     final landscape = videoPlacement(
-      video: const Size(1280, 720),
-      frame: const Size(390, 220),
+      video: const Size(1280, 960),
+      frame: const Size(400, 300),
     );
     expect(landscape.fit, BoxFit.fill);
     expect(landscape.alignment, Alignment.center);
@@ -41,6 +41,43 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 800));
   }
+
+  testWidgets('Live 高清封面未就绪时用缩略图建立画布并显示缩略图', (tester) async {
+    usePortraitViewport(tester);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          backgroundColor: Colors.black,
+          body: GalleryLiveVideo(
+            coverImageProvider: NetworkImage(
+              'https://example.com/unavailable-cover.jpg',
+            ),
+            placeholderImageProvider: imageProvider,
+            videoUrl: 'https://example.com/live.mp4',
+            active: false,
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() async {
+      await precacheImage(
+        imageProvider,
+        tester.element(find.byType(GalleryLiveVideo)),
+      );
+    });
+    await tester.pump();
+
+    expect(find.byType(PhotoView), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image == const AssetImage('assets/icons/app_logo.png'),
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('Live 单击延迟收回，双击按点击位置放大且不收回', (tester) async {
     usePortraitViewport(tester);

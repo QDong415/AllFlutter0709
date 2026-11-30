@@ -168,14 +168,14 @@ class ChatMessageDeliveryService {
     );
   }
 
-  /// 图片消息附带实况短视频。静图和视频都成功才发出；视频失败则整条失败。
+  /// 图片消息附带实况短视频。转码失败时清除 Live 标记并按普通静态图发送。
   ///
   /// [prepareVideoFile] 在气泡已经插入之后执行，把配对视频压进沙盒。
   Future<({ConversationMessage message, String? vipTipMessage})>
   sendPendingLiveImageMessage({
     required AccountModel account,
     required ConversationMessage message,
-    required Future<File> Function() prepareVideoFile,
+    required Future<File?> Function() prepareVideoFile,
     int peerGender = 0,
     ValueChanged<ConversationMessage>? onMessageUpdated,
     ValueChanged<int>? onProgress,
@@ -196,6 +196,28 @@ class ChatMessageDeliveryService {
         throw Exception('实况视频读取失败');
       }
       final videoFile = await prepareVideoFile();
+      if (videoFile == null) {
+        final size = message.imageSize;
+        final staticExtend = ConversationMessage.imageExtendJson(
+          width: size['width']!,
+          height: size['height']!,
+        );
+        await _localDataSource.updateMessageExtendByClientId(
+          userId: account.userId,
+          clientMessageId: message.clientMessageId,
+          extend: staticExtend,
+        );
+        final staticMessage = message.copyWith(extend: staticExtend);
+        onMessageUpdated?.call(staticMessage);
+        ChatSendLog.d('实况视频转码失败，清除 Live 标记并按静态图片发送');
+        return _sendPendingAttachmentMessage(
+          account: account,
+          message: staticMessage,
+          peerGender: peerGender,
+          logName: '图片',
+          onProgress: onProgress,
+        );
+      }
       if (!await videoFile.exists() || await videoFile.length() <= 0) {
         throw Exception('实况视频读取失败');
       }

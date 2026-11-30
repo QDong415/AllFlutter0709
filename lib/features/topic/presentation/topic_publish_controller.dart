@@ -578,7 +578,7 @@ class TopicPublishController extends ChangeNotifier {
     _compressing = true;
     _statusText = '正在压缩';
     _notify();
-    File videoFile;
+    File? videoFile;
     try {
       videoFile = await LivePhotoExport.compressedPairedVideo(
         asset: asset,
@@ -599,6 +599,10 @@ class TopicPublishController extends ChangeNotifier {
       }
     }
     if (_cancelled) {
+      return null;
+    }
+    if (videoFile == null) {
+      debugPrint('[TopicPublish] Live 转码失败，按静态图片发布');
       return null;
     }
     final result = await _uploadInSlot(

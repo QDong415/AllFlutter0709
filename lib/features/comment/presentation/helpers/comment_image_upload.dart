@@ -47,7 +47,9 @@ abstract final class CommentImageUpload {
       final videoFile = await LivePhotoExport.compressedPairedVideo(
         asset: asset,
       );
-      if (await videoFile.exists() && await videoFile.length() > 0) {
+      if (videoFile != null &&
+          await videoFile.exists() &&
+          await videoFile.length() > 0) {
         final video = await _put(videoFile);
         if (video.key.trim().isNotEmpty) {
           photoJson['videourl'] = video.key.trim();
