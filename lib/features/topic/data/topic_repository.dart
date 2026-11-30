@@ -185,6 +185,8 @@ class TopicRepository {
     required String fid,
     required String action,
     required String tempId,
+    int count = 1,
+    bool anonymous = false,
   }) async {
     final response = await HttpClient.instance.post(
       '/api/topic/feeling',
@@ -193,6 +195,8 @@ class TopicRepository {
         'fid': fid,
         'action': action,
         'tempid': tempId,
+        'count': count < 1 ? 1 : count,
+        'anonymous': anonymous ? '1' : '0',
       },
     );
     final json = response.data;

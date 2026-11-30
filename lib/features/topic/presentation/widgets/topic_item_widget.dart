@@ -24,6 +24,12 @@ abstract class TopicItemActionListener {
 
   Future<void> onFeelingItemTap(TopicModel topic, FeelingModel feeling);
 
+  Future<void> onFeelingLongPressEnd(
+    TopicModel topic,
+    FeelingModel feeling,
+    int comboCount,
+  );
+
   void onAvatarTap(TopicModel topic);
 
   Future<void> onCommentTap(TopicModel topic);
@@ -250,6 +256,9 @@ class TopicItemWidget extends StatelessWidget {
               onFeelingTap: (feeling) {
                 listener?.onFeelingItemTap(topicModel, feeling);
               },
+              onFeelingLongPressEnd: (feeling, combo) {
+                listener?.onFeelingLongPressEnd(topicModel, feeling, combo);
+              },
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -258,17 +267,23 @@ class TopicItemWidget extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 16, right: 6),
                 child: Row(
                   children: [
-                    ColorFiltered(
-                      colorFilter: ColorFilter.mode(
-                        palette.ink,
-                        BlendMode.srcIn,
-                      ),
-                      child: Image.asset(
-                        TopicActionCountItemView.giftAsset,
-                        width: 22,
-                        height: 22,
-                      ),
-                    ),
+                    topicModel.giftValue > 0
+                        ? Image.asset(
+                            TopicActionCountItemView.giftActiveAsset,
+                            width: 22,
+                            height: 22,
+                          )
+                        : ColorFiltered(
+                            colorFilter: ColorFilter.mode(
+                              palette.ink,
+                              BlendMode.srcIn,
+                            ),
+                            child: Image.asset(
+                              TopicActionCountItemView.giftAsset,
+                              width: 22,
+                              height: 22,
+                            ),
+                          ),
                     const SizedBox(width: 4),
                     Text(
                       '${topicModel.giftValue}',
@@ -296,6 +311,7 @@ class TopicItemWidget extends StatelessWidget {
                     TopicActionCountItemView(
                       asset: TopicActionCountItemView.shareAsset,
                       count: topicModel.shareCount,
+                      showCount: false,
                       color: palette.ink,
                       onTap: () => listener?.onShareTap(topicModel),
                     ),

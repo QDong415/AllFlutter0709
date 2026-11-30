@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:all_flutter0709/features/topic/data/feeling_anonymous_preference.dart';
 import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
@@ -24,6 +25,13 @@ class TopicFeelingEvent {
   final bool cancelAnimation;
 }
 
+class _FeelingUndoBatch {
+  const _FeelingUndoBatch({required this.tempId, required this.count});
+
+  final String tempId;
+  final int count;
+}
+
 /// 客户端表态的乐观更新入口。未来接接口时在这里请求并校准服务端结果。
 abstract final class TopicFeelingHelper {
   static const TopicRepository _repository = TopicRepository();
@@ -31,9 +39,11 @@ abstract final class TopicFeelingHelper {
 
   static final StreamController<TopicFeelingEvent> _controller =
       StreamController<TopicFeelingEvent>.broadcast(sync: true);
-  static final Map<String, List<String>> _tempIdsByKey =
-      <String, List<String>>{};
+  static final Map<String, List<_FeelingUndoBatch>> _undoBatchesByKey =
+      <String, List<_FeelingUndoBatch>>{};
   static final Map<String, Future<void>> _queues = <String, Future<void>>{};
+  static final Map<String, ({List<FeelingModel> list, int total})> _latest =
+      <String, ({List<FeelingModel> list, int total})>{};
 
   static Stream<TopicFeelingEvent> get stream => _controller.stream;
 
@@ -59,18 +69,19 @@ abstract final class TopicFeelingHelper {
     );
   }
 
-  /// 点击已经展示的 tag：本次运行有可撤销记录时取消最近一次，否则新增一次。
+  /// 点击已经展示的 tag：本次运行有可撤销记录时取消最近一笔，否则新增一次。
   static Future<void> toggleFeeling(
     TopicModel topicModel,
     FeelingModel feelingModel,
   ) {
     final key = _key(topicModel.tid, feelingModel.id);
     return _enqueue(key, () async {
-      final tempIds = _tempIdsByKey[key];
-      if (tempIds != null && tempIds.isNotEmpty) {
-        await _performRemove(topicModel, feelingModel, tempIds);
+      final current = _currentTopic(topicModel);
+      final batches = _undoBatchesByKey[key];
+      if (batches != null && batches.isNotEmpty) {
+        await _performRemove(current, feelingModel, batches);
       } else {
-        final next = List<FeelingModel>.of(topicModel.feelingModelList);
+        final next = List<FeelingModel>.of(current.feelingModelList);
         final index = next.indexWhere((item) => item.id == feelingModel.id);
         if (index == -1) {
           return;
@@ -78,7 +89,7 @@ abstract final class TopicFeelingHelper {
         final old = next[index];
         next[index] = old.copyWith(count: old.count + 1);
         await _performAdd(
-          topicModel,
+          current,
           feelingModel,
           optimisticList: List<FeelingModel>.unmodifiable(next),
         );
@@ -86,31 +97,70 @@ abstract final class TopicFeelingHelper {
     });
   }
 
+  /// 长按连击松手：乐观 +n，静默请求；失败保持本地数字。
+  static Future<void> addCombo(
+    TopicModel topicModel,
+    FeelingModel feelingModel,
+    int count,
+  ) {
+    if (count < 1) {
+      return Future<void>.value();
+    }
+    final key = _key(topicModel.tid, feelingModel.id);
+    return _enqueue(key, () {
+      final current = _currentTopic(topicModel);
+      final next = List<FeelingModel>.of(current.feelingModelList);
+      final index = next.indexWhere((item) => item.id == feelingModel.id);
+      if (index == -1) {
+        return Future<void>.value();
+      }
+      final old = next[index];
+      next[index] = old.copyWith(count: old.count + count);
+      return _performAdd(
+        current,
+        feelingModel,
+        delta: count,
+        optimisticList: List<FeelingModel>.unmodifiable(next),
+        silentFailure: true,
+        withTapAnimation: false,
+      );
+    });
+  }
+
   static Future<void> _performAdd(
     TopicModel topicModel,
     FeelingModel feelingModel, {
     required List<FeelingModel> optimisticList,
+    int delta = 1,
+    bool silentFailure = false,
+    bool withTapAnimation = true,
   }) async {
     final key = _key(topicModel.tid, feelingModel.id);
     final beforeList = topicModel.feelingModelList;
     final beforeTotal = topicModel.feelingCount;
     final tempId = _uuid.v4();
-    final tempIds = _tempIdsByKey.putIfAbsent(key, () => <String>[]);
-    tempIds.add(tempId);
+    final batches =
+        _undoBatchesByKey.putIfAbsent(key, () => <_FeelingUndoBatch>[]);
+    batches.add(_FeelingUndoBatch(tempId: tempId, count: delta));
     _emit(
       topicModel.tid,
       optimisticList,
-      beforeTotal + 1,
-      animatedFeelingId: feelingModel.id,
-      animationNonce: ++_animationNonce,
+      beforeTotal + delta,
+      animatedFeelingId: withTapAnimation ? feelingModel.id : null,
+      animationNonce: withTapAnimation ? ++_animationNonce : null,
     );
 
     try {
+      final anonymous = FeelingAnonymousPreference.isLoaded
+          ? FeelingAnonymousPreference.valueOrDefault()
+          : await FeelingAnonymousPreference.load();
       final result = await _repository.updateFeeling(
         tid: topicModel.tid,
         fid: feelingModel.id,
         action: 'add',
         tempId: tempId,
+        count: delta,
+        anonymous: anonymous,
       );
       _emit(
         topicModel.tid,
@@ -118,9 +168,12 @@ abstract final class TopicFeelingHelper {
         result.feelingCount,
       );
     } catch (_) {
-      tempIds.remove(tempId);
-      if (tempIds.isEmpty) {
-        _tempIdsByKey.remove(key);
+      if (silentFailure) {
+        return;
+      }
+      batches.removeLast();
+      if (batches.isEmpty) {
+        _undoBatchesByKey.remove(key);
       }
       _emit(topicModel.tid, beforeList, beforeTotal, cancelAnimation: true);
       rethrow;
@@ -130,21 +183,23 @@ abstract final class TopicFeelingHelper {
   static Future<void> _performRemove(
     TopicModel topicModel,
     FeelingModel feelingModel,
-    List<String> tempIds,
+    List<_FeelingUndoBatch> batches,
   ) async {
     final key = _key(topicModel.tid, feelingModel.id);
     final beforeList = topicModel.feelingModelList;
     final beforeTotal = topicModel.feelingCount;
-    final tempId = tempIds.removeLast();
+    final batch = batches.removeLast();
+    final delta = batch.count;
+    final currentCount = _countOf(beforeList, feelingModel);
     final optimisticList = _replaceCount(
       beforeList,
       feelingModel,
-      feelingModel.count - 1,
+      currentCount - delta,
     );
     _emit(
       topicModel.tid,
       optimisticList,
-      beforeTotal > 0 ? beforeTotal - 1 : 0,
+      beforeTotal > delta ? beforeTotal - delta : 0,
       cancelAnimation: true,
     );
 
@@ -153,10 +208,11 @@ abstract final class TopicFeelingHelper {
         tid: topicModel.tid,
         fid: feelingModel.id,
         action: 'remove',
-        tempId: tempId,
+        tempId: batch.tempId,
+        count: delta,
       );
-      if (tempIds.isEmpty) {
-        _tempIdsByKey.remove(key);
+      if (batches.isEmpty) {
+        _undoBatchesByKey.remove(key);
       }
       _emit(
         topicModel.tid,
@@ -164,10 +220,30 @@ abstract final class TopicFeelingHelper {
         result.feelingCount,
       );
     } catch (_) {
-      tempIds.add(tempId);
+      batches.add(batch);
       _emit(topicModel.tid, beforeList, beforeTotal);
       rethrow;
     }
+  }
+
+  /// 同一条动态上一次表态已经发出的列表优先，避免队列里的后一次用旧快照盖掉前一次。
+  static TopicModel _currentTopic(TopicModel topicModel) {
+    final latest = _latest[topicModel.tid];
+    if (latest == null) {
+      return topicModel;
+    }
+    return topicModel.copyWith(
+      feelingModelList: latest.list,
+      feelingCount: latest.total,
+    );
+  }
+
+  static int _countOf(List<FeelingModel> list, FeelingModel feeling) {
+    final index = list.indexWhere((item) => item.id == feeling.id);
+    if (index == -1) {
+      return feeling.count;
+    }
+    return list[index].count;
   }
 
   static List<FeelingModel> _replaceCount(
@@ -197,6 +273,7 @@ abstract final class TopicFeelingHelper {
     int? animationNonce,
     bool cancelAnimation = false,
   }) {
+    _latest[tid] = (list: feelingModelList, total: feelingCount);
     _controller.add(
       TopicFeelingEvent(
         tid: tid,
@@ -236,10 +313,13 @@ abstract final class TopicFeelingHelper {
   /// 刷新后清空仅存在于当前内存会话里的撤销凭证。
   static void clearTemporaryActions({Iterable<String>? tids}) {
     if (tids == null) {
-      _tempIdsByKey.clear();
+      _undoBatchesByKey.clear();
+      _latest.clear();
       return;
     }
     final prefixes = tids.map((tid) => '$tid|').toList(growable: false);
-    _tempIdsByKey.removeWhere((key, _) => prefixes.any(key.startsWith));
+    final tidSet = tids.toSet();
+    _undoBatchesByKey.removeWhere((key, _) => prefixes.any(key.startsWith));
+    _latest.removeWhere((tid, _) => tidSet.contains(tid));
   }
 }

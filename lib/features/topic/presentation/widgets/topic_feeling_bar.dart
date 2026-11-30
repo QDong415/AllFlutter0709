@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feeling_burst.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,6 +15,7 @@ class TopicFeelingBar extends StatefulWidget {
     this.animationNonce = 0,
     this.padding = const EdgeInsets.fromLTRB(16, 10, 16, 0),
     this.onFeelingTap,
+    this.onFeelingLongPressEnd,
   });
 
   /// 要展示的表态。超过 [maxCount] 只显示前面的。
@@ -27,6 +29,10 @@ class TopicFeelingBar extends StatefulWidget {
 
   final EdgeInsetsGeometry padding;
   final ValueChanged<FeelingModel>? onFeelingTap;
+
+  /// 长按松手：[comboCount] 为连击数，0 表示未喷射。
+  final void Function(FeelingModel feeling, int comboCount)?
+      onFeelingLongPressEnd;
 
   /// 一条动态最多展示的表态个数。
   static const int maxCount = 5;
@@ -71,6 +77,12 @@ class _TopicFeelingBarState extends State<TopicFeelingBar> {
           onTap: widget.onFeelingTap == null
               ? null
               : () => widget.onFeelingTap!(widget.feelingModelList[index]),
+          onLongPressEnded: widget.onFeelingLongPressEnd == null
+              ? null
+              : (combo) => widget.onFeelingLongPressEnd!(
+                    widget.feelingModelList[index],
+                    combo,
+                  ),
         ),
       ],
     ];
@@ -90,18 +102,20 @@ class _TopicFeelingBarState extends State<TopicFeelingBar> {
   }
 }
 
-/// 单个表态胶囊：循环表情加人数。
+/// 单个表态胶囊：循环表情加人数。长按从手指处弹出这个表情。
 class TopicFeelingTagItemView extends StatefulWidget {
   const TopicFeelingTagItemView({
     super.key,
     required this.feelingModel,
     this.animationNonce = 0,
     this.onTap,
+    this.onLongPressEnded,
   });
 
   final FeelingModel feelingModel;
   final int animationNonce;
   final VoidCallback? onTap;
+  final ValueChanged<int>? onLongPressEnded;
 
   @override
   State<TopicFeelingTagItemView> createState() =>
@@ -111,6 +125,7 @@ class TopicFeelingTagItemView extends StatefulWidget {
 class _TopicFeelingTagItemViewState extends State<TopicFeelingTagItemView>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  TopicFeelingBurstSession? _burst;
   late final Animation<double> _scale;
   late final Animation<double> _bubbleOpacity;
   late final Animation<double> _bubbleRotation;
@@ -202,8 +217,40 @@ class _TopicFeelingTagItemViewState extends State<TopicFeelingTagItemView>
     }
   }
 
+  /// 从手指位置开始喷射当前表态的表情。
+  void _startBurst(Offset globalPosition) {
+    _burst?.end();
+    HapticFeedback.mediumImpact();
+    _burst = TopicFeelingBurst.start(
+      context: context,
+      imageAsset: widget.feelingModel.image,
+      globalPosition: globalPosition,
+    );
+  }
+
+  /// 与单击选中后胶囊上的放大、气泡摆动一致（不重复走 [onTap] 表态逻辑）。
+  void _playChipSelectAnimation() {
+    _controller.forward(from: 0);
+    HapticFeedback.lightImpact();
+  }
+
+  void _endBurst({bool playChipAnimation = false}) {
+    final hadBurst = _burst != null;
+    final combo = _burst?.comboCount ?? 0;
+    _burst?.end();
+    _burst = null;
+    if (playChipAnimation && hadBurst) {
+      _playChipSelectAnimation();
+    }
+    if (combo > 0) {
+      widget.onLongPressEnded?.call(combo);
+    }
+  }
+
   @override
   void dispose() {
+    _burst?.end();
+    _burst = null;
     _controller.dispose();
     super.dispose();
   }
@@ -216,14 +263,19 @@ class _TopicFeelingTagItemViewState extends State<TopicFeelingTagItemView>
     return Material(
       color: isDark ? const Color(0xFF4A4A4A) : const Color(0xFFF3F4F6),
       borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: widget.onTap == null
             ? null
             : () {
                 HapticFeedback.lightImpact();
                 widget.onTap!();
               },
-        borderRadius: BorderRadius.circular(18),
+        onLongPressStart: (details) => _startBurst(details.globalPosition),
+        onLongPressMoveUpdate: (details) =>
+            _burst?.move(details.globalPosition),
+        onLongPressEnd: (_) => _endBurst(playChipAnimation: true),
+        onLongPressCancel: () => _endBurst(playChipAnimation: true),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
           child: Stack(

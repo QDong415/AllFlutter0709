@@ -164,6 +164,7 @@ class _AiCreationPageState extends ConsumerState<AiCreationPage> {
     try {
       final publishedModel = await _repository.confirm(
         creationModel.creationId,
+        voiceId: _formValue?.voice ?? 'random',
       );
       if (!mounted) return;
       final nextCoin = publishedModel.coin;
@@ -200,7 +201,7 @@ class _AiCreationPageState extends ConsumerState<AiCreationPage> {
           ),
           _CreationPhase.creating => const AiGenerationAnimation(
             title: '正在构思角色',
-            detail: '正在整理性格、职业与穿搭设定…',
+            detail: '正在整理性格与穿搭设定…',
           ),
           _CreationPhase.generatingAvatar => const AiGenerationAnimation(
             title: '正在生成头像',

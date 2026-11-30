@@ -6,6 +6,7 @@ import 'package:all_flutter0709/features/conversation/data/models/remind_model.d
 import 'package:all_flutter0709/features/conversation/data/remind_repository.dart';
 import 'package:all_flutter0709/features/conversation/data/remind_unread_store.dart';
 import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_catalog.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/feeling_lcd_text.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_content_text.dart';
 import 'package:all_flutter0709/features/user/presentation/helpers/user_detail_navigation.dart';
 import 'package:all_flutter0709/shared/widgets/common_app_bar.dart';
@@ -268,13 +269,10 @@ class _RemindTile extends StatelessWidget {
                       gaplessPlayback: true,
                     ),
                     if (remindModel.feelingCount > 1) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        '×${remindModel.feelingCount}',
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: palette.secondaryText,
-                        ),
+                      const SizedBox(width: 4),
+                      FeelingLcdText(
+                        label: '×${remindModel.feelingCount}',
+                        fontSize: 26,
                       ),
                     ],
                   ],

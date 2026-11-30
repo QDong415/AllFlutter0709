@@ -6,6 +6,7 @@ class TopicActionCountItemView extends StatelessWidget {
     required this.asset,
     required this.count,
     required this.color,
+    this.showCount = true,
     this.onTap,
     super.key,
   });
@@ -14,10 +15,12 @@ class TopicActionCountItemView extends StatelessWidget {
   static const commentAsset = 'assets/icons/topic/action_comment.png';
   static const shareAsset = 'assets/icons/topic/action_share.png';
   static const giftAsset = 'assets/icons/topic/action_gift.png';
+  static const giftActiveAsset = 'assets/icons/topic/action_gift_active.png';
 
   final String asset;
   final int count;
   final Color color;
+  final bool showCount;
   final VoidCallback? onTap;
 
   @override
@@ -31,11 +34,13 @@ class TopicActionCountItemView extends StatelessWidget {
             colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
             child: Image.asset(asset, width: 22, height: 22),
           ),
-          const SizedBox(width: 4),
-          Text(
-            '$count',
-            style: TextStyle(fontSize: 15, height: 1, color: color),
-          ),
+          if (showCount) ...[
+            const SizedBox(width: 4),
+            Text(
+              '$count',
+              style: TextStyle(fontSize: 15, height: 1, color: color),
+            ),
+          ],
         ],
       ),
     );

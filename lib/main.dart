@@ -6,6 +6,7 @@ import 'package:all_flutter0709/app/theme/app_theme_preference.dart';
 import 'package:all_flutter0709/core/account/account_repository.dart';
 import 'package:all_flutter0709/core/config/app_config.dart';
 import 'package:all_flutter0709/core/network/http_client.dart';
+import 'package:all_flutter0709/features/topic/data/feeling_anonymous_preference.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await LiquidGlassWidgets.initialize();
   final preferences = await SharedPreferences.getInstance();
+  FeelingAnonymousPreference.bootstrap(preferences);
   await HttpClient.instance.prepare(preferences);
   AppConfig.instance.initialize(preferences);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

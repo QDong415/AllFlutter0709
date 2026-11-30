@@ -9,6 +9,7 @@ import 'package:all_flutter0709/features/gift/presentation/topic_received_gift_s
 import 'package:all_flutter0709/features/common/widget/round_icon_label_chip.dart';
 import 'package:all_flutter0709/features/comment/data/comment_repository.dart';
 import 'package:all_flutter0709/features/comment/presentation/widgets/comment_section.dart';
+import 'package:all_flutter0709/features/gift/presentation/controllers/gift_send_coordinator.dart';
 import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:all_flutter0709/features/topic/data/topic_repository.dart';
@@ -57,6 +58,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
   StreamSubscription<Tid>? _deletedTidSubscription;
   StreamSubscription<TopicFeelingEvent>? _topicFeelingSubscription;
   StreamSubscription<TopicGiftValueEvent>? _topicGiftValueSubscription;
+  StreamSubscription<GiftSendEvent>? _giftSendSubscription;
   String? _animatedFeelingId;
   int _feelingAnimationNonce = 0;
 
@@ -75,6 +77,10 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     _topicGiftValueSubscription = TopicGiftValueHelper.stream.listen(
       _onTopicGiftValue,
     );
+    _giftSendSubscription = ref
+        .read(giftSendCoordinatorProvider)
+        .events
+        .listen(_onGiftSendEvent);
     _topicModel = widget.topicModel;
     if (_topicModel == null) {
       _isLoading = true;
@@ -96,6 +102,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     _deletedTidSubscription?.cancel();
     _topicFeelingSubscription?.cancel();
     _topicGiftValueSubscription?.cancel();
+    _giftSendSubscription?.cancel();
     super.dispose();
   }
 
@@ -166,13 +173,6 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
           ),
         );
       },
-      onSent: (result) {
-        _giftStripKey.currentState?.onGiftSent(result);
-        TopicGiftValueHelper.add(
-          tid: topicModel.tid,
-          value: result.giftModel.price * result.count,
-        );
-      },
     );
   }
 
@@ -229,6 +229,28 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     }
   }
 
+  Future<void> _feelingLongPressEnd(
+    FeelingModel feelingModel,
+    int comboCount,
+  ) async {
+    if (comboCount < 1) {
+      return;
+    }
+    if (!context.ensureLoggedIn(redirectToLogin: false)) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final topicModel = _topicModel;
+    if (topicModel == null) {
+      return;
+    }
+    unawaited(
+      TopicFeelingHelper.addCombo(topicModel, feelingModel, comboCount),
+    );
+  }
+
   Future<void> _deleteTopic() async {
     final topicModel = _topicModel;
     if (topicModel == null) {
@@ -283,12 +305,29 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     if (!mounted || _topicModel?.tid != event.tid) {
       return;
     }
+    final result = event.result;
+    if (result != null) {
+      _giftStripKey.currentState?.onGiftSent(result);
+    }
     setState(() {
       final topic = _topicModel!;
       _topicModel = topic.copyWith(
         giftValue: topic.giftValue + event.addedValue,
       );
     });
+  }
+
+  void _onGiftSendEvent(GiftSendEvent event) {
+    if (!mounted ||
+        event.isSuccess ||
+        event.command.type != 1 ||
+        event.command.feedId != _resolvedTid) {
+      return;
+    }
+    AppToast.show(
+      context,
+      event.error.toString().replaceFirst('Exception: ', ''),
+    );
   }
 
   void _reportTopic() {
@@ -373,6 +412,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
               onShareTap: _shareTopic,
               onFeelingTap: _selectFeeling,
               onFeelingItemTap: _tapFeelingItem,
+              onFeelingLongPressEnd: _feelingLongPressEnd,
               animatedFeelingId: _animatedFeelingId,
               feelingAnimationNonce: _feelingAnimationNonce,
               onDeleteTap: _deleteTopic,
@@ -398,6 +438,7 @@ class _TopicDetailHeader extends StatelessWidget {
     required this.onShareTap,
     required this.onFeelingTap,
     required this.onFeelingItemTap,
+    required this.onFeelingLongPressEnd,
     required this.animatedFeelingId,
     required this.feelingAnimationNonce,
     this.onDeleteTap,
@@ -410,6 +451,8 @@ class _TopicDetailHeader extends StatelessWidget {
   final VoidCallback onShareTap;
   final VoidCallback onFeelingTap;
   final ValueChanged<FeelingModel> onFeelingItemTap;
+  final void Function(FeelingModel feeling, int comboCount)
+      onFeelingLongPressEnd;
   final String? animatedFeelingId;
   final int feelingAnimationNonce;
   final VoidCallback? onDeleteTap;
@@ -575,6 +618,7 @@ class _TopicDetailHeader extends StatelessWidget {
             animationNonce: feelingAnimationNonce,
             padding: const EdgeInsets.only(top: 10),
             onFeelingTap: onFeelingItemTap,
+            onFeelingLongPressEnd: onFeelingLongPressEnd,
           ),
           const SizedBox(height: 14),
           Row(
@@ -602,6 +646,7 @@ class _TopicDetailHeader extends StatelessWidget {
                     TopicActionCountItemView(
                       asset: TopicActionCountItemView.shareAsset,
                       count: topic.shareCount,
+                      showCount: false,
                       color: palette.ink,
                       onTap: onShareTap,
                     ),

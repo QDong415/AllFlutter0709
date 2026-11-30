@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:all_flutter0709/app/theme/app_palette.dart';
+import 'package:all_flutter0709/features/topic/data/feeling_anonymous_preference.dart';
 import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_catalog.dart';
 import 'package:all_flutter0709/features/topic/data/models/reaction_emoji_model.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_feeling_helper.dart';
@@ -69,11 +72,13 @@ class TopicFeelingSheet extends StatelessWidget {
                     parent: ClampingScrollPhysics(),
                   ),
                   slivers: [
-                    const SliverToBoxAdapter(child: _SectionLabel('常用表态')),
+                    const SliverToBoxAdapter(
+                      child: _CommonFeelingSectionHeader(),
+                    ),
                     SliverToBoxAdapter(
                       child: _CommonFeelingRow(onSelected: onSelected),
                     ),
-                    const SliverToBoxAdapter(child: _SectionLabel('表态表情')),
+                    const SliverToBoxAdapter(child: _SectionLabel('全部表态')),
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
                       sliver: SliverGrid(
@@ -267,13 +272,78 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Text(
           text,
           style: TextStyle(fontSize: 16, color: context.palette.ink),
         ),
+      ),
+    );
+  }
+}
+
+/// 「常用表态」标题行，右侧匿名开关。
+class _CommonFeelingSectionHeader extends StatefulWidget {
+  const _CommonFeelingSectionHeader();
+
+  @override
+  State<_CommonFeelingSectionHeader> createState() =>
+      _CommonFeelingSectionHeaderState();
+}
+
+class _CommonFeelingSectionHeaderState
+    extends State<_CommonFeelingSectionHeader> {
+  late bool _anonymous;
+  late bool _loaded;
+
+  @override
+  void initState() {
+    super.initState();
+    _loaded = FeelingAnonymousPreference.isLoaded;
+    _anonymous = FeelingAnonymousPreference.valueOrDefault();
+    if (!_loaded) {
+      unawaited(_loadPreference());
+    }
+  }
+
+  Future<void> _loadPreference() async {
+    final enabled = await FeelingAnonymousPreference.load();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _anonymous = enabled;
+      _loaded = true;
+    });
+  }
+
+  Future<void> _onAnonymousChanged(bool value) async {
+    setState(() => _anonymous = value);
+    await FeelingAnonymousPreference.setEnabled(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 2),
+      child: Row(
+        children: [
+          Text('常用表态', style: TextStyle(fontSize: 16, color: palette.ink)),
+          const Spacer(),
+          Text('匿名表态', style: TextStyle(fontSize: 14, color: palette.ink)),
+          const SizedBox(width: 4),
+          Transform.scale(
+            scale: 0.88,
+            child: Switch.adaptive(
+              value: _loaded ? _anonymous : false,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: _loaded ? _onAnonymousChanged : null,
+            ),
+          ),
+        ],
       ),
     );
   }

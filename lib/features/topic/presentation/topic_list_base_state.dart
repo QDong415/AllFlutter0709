@@ -466,6 +466,28 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
   }
 
   @override
+  Future<void> onFeelingLongPressEnd(
+    TopicModel topic,
+    FeelingModel feeling,
+    int comboCount,
+  ) async {
+    if (comboCount < 1) {
+      return;
+    }
+    if (!context.ensureLoggedIn(redirectToLogin: false)) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final index = _topics.indexWhere((item) => item.tid == topic.tid);
+    if (index == -1) {
+      return;
+    }
+    unawaited(TopicFeelingHelper.addCombo(_topics[index], feeling, comboCount));
+  }
+
+  @override
   void onAvatarTap(TopicModel topic) {
     openUserDetailPage(
       context,

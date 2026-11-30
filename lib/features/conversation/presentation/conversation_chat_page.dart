@@ -19,7 +19,7 @@ import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_bubble_menu_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_image_preview_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_panel_helper.dart';
-import 'package:all_flutter0709/features/gift/data/gift_model.dart';
+import 'package:all_flutter0709/features/gift/presentation/controllers/gift_send_coordinator.dart';
 import 'package:all_flutter0709/features/gift/presentation/gift_send_animation.dart';
 import 'package:all_flutter0709/features/gift/presentation/gift_sheet.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_video_preview_page.dart';
@@ -87,6 +87,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
 
   /// 在 dispose 里不能依赖 ref，提前拿到 controller 以便可靠清除 active 会话。
   ConversationController? _conversationController;
+  StreamSubscription<GiftSendEvent>? _giftSendSubscription;
 
   /// 备注变化时刷新标题。Provider 本身不会在 notifyListeners 时重建页面。
   UserRemarkStore? _remarkStore;
@@ -196,6 +197,10 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     );
     _conversationController = ref.read(conversationControllerProvider);
     _conversationController!.addListener(_onConversationChanged);
+    _giftSendSubscription = ref
+        .read(giftSendCoordinatorProvider)
+        .events
+        .listen(_onGiftSendEvent);
     _remarkStore = ref.read(userRemarkStoreProvider);
     _remarkStore!.addListener(_onConversationChanged);
     _focusNode.addListener(_handleFocusChange);
@@ -212,6 +217,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
 
   @override
   void dispose() {
+    _giftSendSubscription?.cancel();
     unawaited(_voicePlayHelper.dispose());
     unawaited(_voiceRecordHelper.dispose());
     _conversationController
@@ -461,6 +467,12 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
       context,
       toUserId: widget.chatId,
       type: 4,
+      chat: GiftChatContext(
+        peerName: _peerName,
+        peerAvatar: _peerAvatar,
+        peerUserType: _peerUserType,
+        peerGender: _peerGender,
+      ),
       onCombo: (giftModel, count) {
         if (!mounted) {
           return;
@@ -473,36 +485,25 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
           ),
         );
       },
-      onSent: (result) {
-        unawaited(_sendGiftChatMessage(result));
-      },
     );
   }
 
-  Future<void> _sendGiftChatMessage(GiftSendResult result) async {
-    try {
-      final vipTip = await ref
-          .read(conversationControllerProvider)
-          .sendGiftMessage(
-            conversationId: widget.chatId,
-            giftId: result.giftModel.giftId,
-            title: result.giftModel.title,
-            picture: result.giftModel.picture,
-            count: result.count,
-            peerName: _peerName,
-            peerAvatar: _peerAvatar,
-            peerUserType: _peerUserType,
-            peerGender: _peerGender,
-          );
-      if (mounted) {
-        _scrollHelper.forceScrollToBottom(itemCount: _currentItemCountHint());
-        _showVipTip(vipTip);
-      }
-    } catch (error) {
-      if (mounted) {
-        _showSnackBar('礼物已送出，消息发送失败');
-      }
+  void _onGiftSendEvent(GiftSendEvent event) {
+    if (!mounted ||
+        event.command.type != 4 ||
+        event.command.toUserId != widget.chatId) {
+      return;
     }
+    if (!event.isSuccess) {
+      _showSnackBar(event.error.toString().replaceFirst('Exception: ', ''));
+      return;
+    }
+    if (event.chatMessageError != null) {
+      _showSnackBar('礼物已送出，消息发送失败');
+      return;
+    }
+    _scrollHelper.forceScrollToBottom(itemCount: _currentItemCountHint());
+    _showVipTip(event.chatVipTip);
   }
 
   Future<void> _sendImage() async {

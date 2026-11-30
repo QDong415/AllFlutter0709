@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:all_flutter0709/app/theme/app_palette.dart';
-import 'package:all_flutter0709/core/account/account_provider.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
+import 'package:all_flutter0709/features/gift/presentation/controllers/gift_send_coordinator.dart';
 import 'package:all_flutter0709/shared/widgets/app_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -16,15 +16,14 @@ const giftCountOptions = <int>[1, 10, 66, 100, 188, 520, 1314];
 /// 打开送礼面板。面板保持打开，可连点。
 ///
 /// [onCombo] 每次点击立刻回调，用来播动画，数量是这一轮连击的累计。
-/// [onSent] 停手约 2 秒后服务端扣款成功才回调一次。
 /// [type] 1 为动态，4 为聊天。动态需要带上 [feedId]。
 Future<void> showGiftSheet(
   BuildContext context, {
   required String toUserId,
   required int type,
   String feedId = '0',
+  GiftChatContext? chat,
   void Function(GiftModel giftModel, int count)? onCombo,
-  void Function(GiftSendResult result)? onSent,
 }) {
   final palette = context.palette;
   return showMaterialModalBottomSheet<void>(
@@ -38,8 +37,8 @@ Future<void> showGiftSheet(
         toUserId: toUserId,
         type: type,
         feedId: feedId,
+        chat: chat,
         onCombo: onCombo,
-        onSent: onSent,
       );
     },
   );
@@ -52,15 +51,15 @@ class GiftSheet extends ConsumerStatefulWidget {
     required this.toUserId,
     required this.type,
     required this.feedId,
+    this.chat,
     this.onCombo,
-    this.onSent,
   });
 
   final String toUserId;
   final int type;
   final String feedId;
+  final GiftChatContext? chat;
   final void Function(GiftModel giftModel, int count)? onCombo;
-  final void Function(GiftSendResult result)? onSent;
 
   @override
   ConsumerState<GiftSheet> createState() => _GiftSheetState();
@@ -68,6 +67,9 @@ class GiftSheet extends ConsumerStatefulWidget {
 
 class _GiftSheetState extends ConsumerState<GiftSheet> {
   final GiftRepository _repository = const GiftRepository();
+  late final GiftSendCoordinator _sendCoordinator;
+  StreamSubscription<GiftSendEvent>? _sendSubscription;
+  final Map<int, _PendingCombo> _submitted = <int, _PendingCombo>{};
   List<GiftModel> _giftModelList = const [];
   int? _selectedGiftId;
   int _count = 1;
@@ -83,7 +85,8 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
   @override
   void initState() {
     super.initState();
-    _coin = ref.read(accountProvider)?.coin ?? 0;
+    _sendCoordinator = ref.read(giftSendCoordinatorProvider);
+    _sendSubscription = _sendCoordinator.events.listen(_onSendEvent);
     _load();
   }
 
@@ -106,7 +109,7 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
         _loading = false;
         _errorText = '';
       });
-      _storeCoin(_coin);
+      unawaited(_sendCoordinator.syncAccountCoin(_coin));
     } catch (error) {
       if (!mounted) {
         return;
@@ -132,8 +135,9 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
     _comboTimer?.cancel();
     final pending = _takeCombo();
     if (pending != null) {
-      unawaited(_submitCombo(pending));
+      _submitCombo(pending);
     }
+    _sendSubscription?.cancel();
     super.dispose();
   }
 
@@ -152,7 +156,7 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
         _comboGiftModel!.giftId != giftModel.giftId) {
       final pending = _takeCombo();
       if (pending != null) {
-        unawaited(_submitCombo(pending));
+        _submitCombo(pending);
       }
     }
     _comboGiftModel = giftModel;
@@ -161,13 +165,12 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
     _pendingSpent += cost;
     final totalCount = _hits * _comboUnitCount;
     setState(() => _coin -= cost);
-    _storeCoin(_coin);
     widget.onCombo?.call(giftModel, totalCount);
     _comboTimer?.cancel();
     _comboTimer = Timer(const Duration(seconds: 2), () {
       final pending = _takeCombo();
       if (pending != null) {
-        unawaited(_submitCombo(pending));
+        _submitCombo(pending);
       }
     });
   }
@@ -190,46 +193,34 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
     return pending;
   }
 
-  Future<void> _submitCombo(_PendingCombo pending) async {
-    final notifier = ref.read(accountProvider.notifier);
-    final account = ref.read(accountProvider);
-    final toUserId = widget.toUserId;
-    final type = widget.type;
-    final feedId = widget.feedId;
-    final onSent = widget.onSent;
-    try {
-      final coin = await _repository.send(
-        toUserId: toUserId,
-        giftId: pending.giftModel.giftId,
+  void _submitCombo(_PendingCombo pending) {
+    final requestId = _sendCoordinator.submit(
+      GiftSendCommand(
+        toUserId: widget.toUserId,
+        giftModel: pending.giftModel,
         count: pending.count,
-        type: type,
-        feedId: feedId,
-      );
-      final displayCoin = coin - _pendingSpent;
-      if (mounted) {
-        _storeCoin(displayCoin);
-        setState(() => _coin = displayCoin);
-      } else if (account != null) {
-        await notifier.setAccount(account.copyWith(coin: coin));
-      }
-      onSent?.call(
-        GiftSendResult(
-          giftModel: pending.giftModel,
-          count: pending.count,
-          coin: displayCoin,
-        ),
-      );
-    } catch (error) {
-      final restored = (account?.coin ?? _coin) + pending.spent;
-      if (mounted) {
-        _coin = restored;
-        _storeCoin(_coin);
-        setState(() {});
-        AppToast.show(context, _messageOf(error));
-      } else if (account != null) {
-        await notifier.setAccount(account.copyWith(coin: restored));
-      }
+        type: widget.type,
+        feedId: widget.feedId,
+        chat: widget.chat,
+      ),
+    );
+    _submitted[requestId] = pending;
+  }
+
+  void _onSendEvent(GiftSendEvent event) {
+    final pending = _submitted.remove(event.requestId);
+    if (pending == null || !mounted) {
+      return;
     }
+    if (!event.isSuccess) {
+      setState(() => _coin += pending.spent);
+      return;
+    }
+    var unresolvedSpent = _pendingSpent;
+    for (final item in _submitted.values) {
+      unresolvedSpent += item.spent;
+    }
+    setState(() => _coin = event.result!.coin - unresolvedSpent);
   }
 
   Future<void> _pickCount(BuildContext buttonContext) async {
@@ -272,18 +263,10 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
     if (_hits > 0) {
       final pending = _takeCombo();
       if (pending != null) {
-        unawaited(_submitCombo(pending));
+        _submitCombo(pending);
       }
     }
     setState(() => _count = selected);
-  }
-
-  void _storeCoin(int coin) {
-    final account = ref.read(accountProvider);
-    if (account == null) {
-      return;
-    }
-    ref.read(accountProvider.notifier).setAccount(account.copyWith(coin: coin));
   }
 
   @override
@@ -441,7 +424,7 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
             if (_hits > 0 && item.giftId != _selectedGiftId) {
               final pending = _takeCombo();
               if (pending != null) {
-                unawaited(_submitCombo(pending));
+                _submitCombo(pending);
               }
             }
             setState(() => _selectedGiftId = item.giftId);
