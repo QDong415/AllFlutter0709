@@ -328,15 +328,6 @@ class _AiCreationFormState extends State<AiCreationForm> {
           ),
           const SizedBox(height: 22),
           const _SectionTitle(title: '声音'),
-          const SizedBox(height: 7),
-          Text(
-            '随机会在创建时分配一个该性别的声音，不单独试听。点具体声音可以先听。',
-            style: TextStyle(
-              color: palette.secondaryText,
-              fontSize: 12,
-              height: 1.4,
-            ),
-          ),
           const SizedBox(height: 9),
           _expandableChoices(
             optionList: _voiceOptionList,
