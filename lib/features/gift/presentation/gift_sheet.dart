@@ -4,6 +4,7 @@ import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
 import 'package:all_flutter0709/features/gift/presentation/controllers/gift_send_coordinator.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
 import 'package:all_flutter0709/shared/widgets/app_toast.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -455,6 +456,7 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
                           )
                         : CachedNetworkImage(
                             imageUrl: item.pictureUrl,
+                            cacheManager: GiftPictureCache.manager,
                             fit: BoxFit.contain,
                             errorWidget: (context, url, error) => Icon(
                               Icons.card_giftcard,

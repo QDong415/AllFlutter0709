@@ -1,5 +1,6 @@
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_item.dart';
 import 'package:all_flutter0709/features/gift/presentation/gift_count_badge.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -26,6 +27,7 @@ class ChatGiftBubble extends StatelessWidget {
           ? const Icon(Icons.card_giftcard, size: 72, color: Color(0xFFE85D75))
           : CachedNetworkImage(
               imageUrl: item.pictureUrl,
+              cacheManager: GiftPictureCache.manager,
               fit: BoxFit.contain,
               errorWidget: (context, url, error) => const Icon(
                 Icons.card_giftcard,

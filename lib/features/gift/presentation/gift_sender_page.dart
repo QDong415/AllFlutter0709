@@ -3,6 +3,7 @@ import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/features/gift/data/gift_list_errors.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
 import 'package:all_flutter0709/features/gift/presentation/widgets/gift_user_avatar.dart';
 import 'package:all_flutter0709/features/user/presentation/helpers/user_detail_navigation.dart';
 import 'package:all_flutter0709/shared/widgets/common_app_bar.dart';
@@ -192,6 +193,7 @@ class _GiftSenderPageState extends State<GiftSenderPage> {
                 ? null
                 : CachedNetworkImage(
                     imageUrl: record.pictureUrl,
+                    cacheManager: GiftPictureCache.manager,
                     width: 40,
                     height: 40,
                     fit: BoxFit.contain,

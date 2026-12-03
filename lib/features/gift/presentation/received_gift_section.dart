@@ -5,6 +5,7 @@ import 'package:all_flutter0709/features/gift/data/gift_list_errors.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
 import 'package:all_flutter0709/features/gift/presentation/gift_sender_page.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
 import 'package:all_flutter0709/features/gift/presentation/widgets/gift_user_avatar.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -214,6 +215,7 @@ class ReceivedGiftSectionState extends State<ReceivedGiftSection>
                           ? const SizedBox.shrink()
                           : CachedNetworkImage(
                               imageUrl: gift.pictureUrl,
+                              cacheManager: GiftPictureCache.manager,
                               fit: BoxFit.contain,
                               fadeInDuration: const Duration(milliseconds: 220),
                               fadeOutDuration: const Duration(

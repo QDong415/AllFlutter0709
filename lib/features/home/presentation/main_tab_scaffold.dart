@@ -1,10 +1,8 @@
-import 'package:all_flutter0709/app/theme/app_dimens.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/app/theme/app_system_ui.dart';
 import 'package:all_flutter0709/core/account/account.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
 import 'package:all_flutter0709/features/conversation/presentation/conversation_controller.dart';
-import 'package:all_flutter0709/features/gift/presentation/widgets/gift_notify_banner.dart';
 import 'package:all_flutter0709/features/home/presentation/widgets/main_tab_icon.dart';
 import 'package:all_flutter0709/features/mission/presentation/helpers/mission_sign_flow_helper.dart';
 import 'package:flutter/material.dart';
@@ -124,18 +122,6 @@ class _MainTabScaffoldState extends ConsumerState<MainTabScaffold> {
             HeroMode(
               enabled: shellIndex == MainTabItem.topic.index,
               child: widget.navigationShell,
-            ),
-            Positioned(
-              top:
-                  MediaQuery.paddingOf(context).top +
-                  AppDimens.toolbarHeight +
-                  8,
-              left: 10,
-              right: 10,
-              child: TickerMode(
-                enabled: shellIsCurrent,
-                child: const GiftNotifyBanner(),
-              ),
             ),
           ],
         ),

@@ -14,6 +14,8 @@ import 'package:all_flutter0709/features/conversation/presentation/conversation_
 import 'package:all_flutter0709/features/conversation/presentation/fans_list_page.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/conversation_chat_args.dart';
 import 'package:all_flutter0709/features/conversation/presentation/remind_list_page.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_notify_shell_gate.dart';
+import 'package:all_flutter0709/features/gift/presentation/widgets/gift_notify_shell_visibility_reporter.dart';
 import 'package:all_flutter0709/features/home/presentation/main_tab_scaffold.dart';
 import 'package:all_flutter0709/features/me/presentation/about_page.dart';
 import 'package:all_flutter0709/features/me/presentation/blacklist_page.dart';
@@ -62,6 +64,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     navigatorKey: _rootNavigatorKey,
     initialLocation: AppRoutes.topic,
     refreshListenable: refreshListenable,
+    observers: <NavigatorObserver>[GiftNotifyShellGate.routeObserver],
     redirect: (context, state) {
       final loggedIn = ref.read(accountProvider) != null;
       final location = state.matchedLocation;
@@ -161,10 +164,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
-          return MainTabScaffold(navigationShell: navigationShell);
+          return GiftNotifyShellVisibilityReporter(
+            child: MainTabScaffold(navigationShell: navigationShell),
+          );
         },
         branches: [
           StatefulShellBranch(
+            observers: <NavigatorObserver>[
+              GiftNotifyShellGate.instance.createBranchObserver(),
+            ],
             routes: [
               GoRoute(
                 path: AppRoutes.topic,
@@ -200,6 +208,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            observers: <NavigatorObserver>[
+              GiftNotifyShellGate.instance.createBranchObserver(),
+            ],
             routes: [
               GoRoute(
                 path: AppRoutes.rank,
@@ -216,6 +227,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            observers: <NavigatorObserver>[
+              GiftNotifyShellGate.instance.createBranchObserver(),
+            ],
             routes: [
               GoRoute(
                 path: AppRoutes.conversation,
@@ -260,6 +274,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
+            observers: <NavigatorObserver>[
+              GiftNotifyShellGate.instance.createBranchObserver(),
+            ],
             routes: [
               GoRoute(
                 path: AppRoutes.me,

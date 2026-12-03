@@ -321,6 +321,458 @@ const List<GiftVapEffectItem> giftVapSceneryTestItemList = [
   ),
 ];
 
+/// 常见通用大礼，已经传到七牛，供「我的」页临时预览。
+const List<GiftVapEffectItem> giftVapCommonTestItemList = [
+  GiftVapEffectItem(
+    id: 1960,
+    name: '嘉年华',
+    bytes: 4043795,
+    md5: '3ae774d67eb63606a82e3c525e7f1dad',
+  ),
+  GiftVapEffectItem(
+    id: 3248,
+    name: '浪漫嘉年华',
+    bytes: 2621570,
+    md5: 'f56ff139521fb0a85c1e3f94bd25f5ab',
+  ),
+  GiftVapEffectItem(
+    id: 8593,
+    name: '跑车',
+    bytes: 4687541,
+    md5: 'c0d9417244b9fc5aabde954286dede70',
+  ),
+  GiftVapEffectItem(
+    id: 3840,
+    name: '保时捷',
+    bytes: 4508397,
+    md5: '96024a1bb5b2e9fa52d6bf122c424b89',
+  ),
+  GiftVapEffectItem(
+    id: 8597,
+    name: '飞机',
+    bytes: 4990190,
+    md5: '4d03551c229535d61d18c2faf5fcd3bf',
+  ),
+  GiftVapEffectItem(
+    id: 1460,
+    name: '告白飞机',
+    bytes: 1277593,
+    md5: '50596597c9f991cedee5419d6fda481e',
+  ),
+  GiftVapEffectItem(
+    id: 322,
+    name: '直升机',
+    bytes: 1060079,
+    md5: '4e116555946dd40d39ed201fa86f2e44',
+  ),
+  GiftVapEffectItem(
+    id: 1393,
+    name: '热气球',
+    bytes: 806630,
+    md5: 'eff29e9057c66687f65afc31b47a5871',
+  ),
+  GiftVapEffectItem(
+    id: 4117,
+    name: '金飞艇',
+    bytes: 5076377,
+    md5: '5b9b26807a02a0568462bd0ff4beadb2',
+  ),
+  GiftVapEffectItem(
+    id: 1323,
+    name: '马车',
+    bytes: 2545990,
+    md5: '24af425d9dc90e141eadaf5fba4921ba',
+  ),
+  GiftVapEffectItem(
+    id: 8981,
+    name: '钻戒',
+    bytes: 3338913,
+    md5: '528c75023f7519ab15b9ceeb65a642f5',
+  ),
+  GiftVapEffectItem(
+    id: 1002294,
+    name: '花束',
+    bytes: 893154,
+    md5: '8ba2d6ab7842d9d8691c5ec6950a24ac',
+  ),
+  GiftVapEffectItem(
+    id: 287,
+    name: '比心',
+    bytes: 653419,
+    md5: 'bba9387207260a6add24c5e29fd0f322',
+  ),
+  GiftVapEffectItem(
+    id: 6429,
+    name: '气球雨',
+    bytes: 4942775,
+    md5: '81004da7d8c0ec73e48e26ca92b7f481',
+  ),
+  GiftVapEffectItem(
+    id: 5463,
+    name: '永恒钻',
+    bytes: 4631458,
+    md5: 'a78fd848ede5fbdb4bef073babcc398c',
+  ),
+  GiftVapEffectItem(
+    id: 1000825,
+    name: '木马',
+    bytes: 775390,
+    md5: '704e589bec69ec975dabd8449c454956',
+  ),
+];
+
+/// 第二组常见通用大礼，已经传到七牛，供「我的」页临时预览。
+const List<GiftVapEffectItem> giftVapCommonTestItemList2 = [
+  GiftVapEffectItem(
+    id: 3844,
+    name: '黑金嘉年华',
+    bytes: 4748334,
+    md5: 'a94176e7db316e6db4f1afc00e743814',
+  ),
+  GiftVapEffectItem(
+    id: 7705,
+    name: '跑车GT',
+    bytes: 5598799,
+    md5: '388cdaf29dbe9507e3fa33a0938dcd4f',
+  ),
+  GiftVapEffectItem(
+    id: 3843,
+    name: '黑金飞机',
+    bytes: 2864863,
+    md5: 'a0fd12bc8d64cd9c2a99648036689aa9',
+  ),
+  GiftVapEffectItem(
+    id: 1643,
+    name: '摩天楼',
+    bytes: 7480341,
+    md5: '53d2cb01c23f02123e4dd279078e8032',
+  ),
+  GiftVapEffectItem(
+    id: 2823,
+    name: '玫瑰庄园',
+    bytes: 2506846,
+    md5: 'aa9c90208e869a2f54c8de832c8e11a9',
+  ),
+  GiftVapEffectItem(
+    id: 4617,
+    name: '玫瑰之约',
+    bytes: 5064052,
+    md5: 'c80031379b5dbb3eb4f28101a164de7e',
+  ),
+  GiftVapEffectItem(
+    id: 1466,
+    name: '欢乐礼花',
+    bytes: 1504407,
+    md5: '5f5e919b877771d817b67a07bdbcecfc',
+  ),
+  GiftVapEffectItem(
+    id: 1465,
+    name: '爱心礼花',
+    bytes: 1499279,
+    md5: 'e20ea969f614959fdc5461238c5868b1',
+  ),
+  GiftVapEffectItem(
+    id: 1719,
+    name: '单车',
+    bytes: 1593607,
+    md5: '167fda1edac90814ffbac50610a0ae37',
+  ),
+  GiftVapEffectItem(
+    id: 2171,
+    name: '启程',
+    bytes: 3521388,
+    md5: '570c77b7d8fe13586f7a10842ae951f3',
+  ),
+  GiftVapEffectItem(
+    id: 4026,
+    name: '一路有你',
+    bytes: 4308551,
+    md5: 'c90ae16e0cd5d0446dd0a7a1d3ccd408',
+  ),
+  GiftVapEffectItem(
+    id: 5110,
+    name: '环游世界',
+    bytes: 3571520,
+    md5: '7b169fb4b2df7b8f4f03a5541fb09be9',
+  ),
+  GiftVapEffectItem(
+    id: 9007,
+    name: '天灯',
+    bytes: 4926302,
+    md5: '8f4e85d1f3e7616f78dd712a6dae794b',
+  ),
+  GiftVapEffectItem(
+    id: 8954,
+    name: '纸飞机',
+    bytes: 1518827,
+    md5: 'cc33c72ee8ec4ad2318e3aafaaee406d',
+  ),
+  GiftVapEffectItem(
+    id: 8802,
+    name: '人鱼',
+    bytes: 2824827,
+    md5: '8cae828da2c407828e9f766387b9aa5e',
+  ),
+  GiftVapEffectItem(
+    id: 1001039,
+    name: '樱花',
+    bytes: 1243417,
+    md5: '6ae07ae52acb7d97877f9e8f54186354',
+  ),
+];
+
+/// 第三组常见通用大礼，已经传到七牛，供「我的」页临时预览。
+const List<GiftVapEffectItem> giftVapCommonTestItemList3 = [
+  GiftVapEffectItem(
+    id: 9395,
+    name: '甜心跑车',
+    bytes: 4804438,
+    md5: '972a793b34549b9cf4fd1cf7faf5d4f1',
+  ),
+  GiftVapEffectItem(
+    id: 1467,
+    name: '奇幻礼花',
+    bytes: 1495468,
+    md5: 'a448da24adb0c05979b3cd4d770bcf70',
+  ),
+  GiftVapEffectItem(
+    id: 2112,
+    name: '天鹅',
+    bytes: 2407916,
+    md5: 'a4cbee7ed20dde2dd8db0df30061d265',
+  ),
+  GiftVapEffectItem(
+    id: 3851,
+    name: '云中秘境',
+    bytes: 2782459,
+    md5: '2806e93d90b07934eca0be9b819ca7f1',
+  ),
+  GiftVapEffectItem(
+    id: 5898,
+    name: '水晶球',
+    bytes: 1218575,
+    md5: 'e409e569ba6a87ad9a1d2e1fc4f81abb',
+  ),
+  GiftVapEffectItem(
+    id: 8077,
+    name: '花雨',
+    bytes: 1967982,
+    md5: '64639d7580a23363531a2c716d0ccd33',
+  ),
+  GiftVapEffectItem(
+    id: 8806,
+    name: '人鱼传说',
+    bytes: 5137802,
+    md5: 'c704031b96ad5cf2db1f68fabc3e1768',
+  ),
+  GiftVapEffectItem(
+    id: 9504,
+    name: '树屋',
+    bytes: 1939931,
+    md5: '41cb656073de16cbda3d8dd50b7e563a',
+  ),
+  GiftVapEffectItem(
+    id: 1001670,
+    name: '深海告白',
+    bytes: 5176922,
+    md5: '5078c6359268725d40ffb6b72e309b6c',
+  ),
+  GiftVapEffectItem(
+    id: 1002172,
+    name: '为你比心',
+    bytes: 1072030,
+    md5: '5c5ff342e293b95887c35b063800638d',
+  ),
+  GiftVapEffectItem(
+    id: 3250,
+    name: '真爱永恒',
+    bytes: 4229359,
+    md5: 'fa46222d525de5f8992794a0d3acaeba',
+  ),
+  GiftVapEffectItem(
+    id: 5518,
+    name: '樱花雨',
+    bytes: 4651164,
+    md5: 'b94038e6513cd7359cba8caca2a36629',
+  ),
+  GiftVapEffectItem(
+    id: 8843,
+    name: '绣球',
+    bytes: 1271972,
+    md5: '16d8487b12eb06f2123abc4accfc565e',
+  ),
+  GiftVapEffectItem(
+    id: 8986,
+    name: '真爱至上',
+    bytes: 5297265,
+    md5: '7de0479dfa3b0fb0c3e0d104f1435d4d',
+  ),
+  GiftVapEffectItem(
+    id: 8375,
+    name: '只此心动',
+    bytes: 3071926,
+    md5: '95083e92c35813babd3bcb9413ff2021',
+  ),
+  GiftVapEffectItem(
+    id: 6273,
+    name: '星光庄园',
+    bytes: 3515581,
+    md5: '2b7910f4010f5d09140d19eb77bdc0f5',
+  ),
+];
+
+/// 第四组常见通用大礼，已经传到七牛，供「我的」页临时预览。
+const List<GiftVapEffectItem> giftVapCommonTestItemList4 = [
+  GiftVapEffectItem(
+    id: 4218,
+    name: '宇宙之心',
+    bytes: 2272161,
+    md5: '5eb1d7acf5ed5a0763b3211305a2da73',
+  ),
+  GiftVapEffectItem(
+    id: 9334,
+    name: '蔷薇骑士',
+    bytes: 5420154,
+    md5: '79414a6aef80d559760245154b66c864',
+  ),
+  GiftVapEffectItem(
+    id: 9333,
+    name: '千金归来',
+    bytes: 4716918,
+    md5: 'b157e7ea21c3e36cd140d613d0305037',
+  ),
+  GiftVapEffectItem(
+    id: 9176,
+    name: '夜色倾心',
+    bytes: 5131170,
+    md5: 'bcd5aab337c794a474bfbfeb6ac60367',
+  ),
+  GiftVapEffectItem(
+    id: 2256,
+    name: '情定三生',
+    bytes: 2949528,
+    md5: '098d751c420cc932240cf660f51df46c',
+  ),
+  GiftVapEffectItem(
+    id: 2310,
+    name: '海上明月',
+    bytes: 2730057,
+    md5: '75315781db4aa82715f0c3f0368753e5',
+  ),
+  GiftVapEffectItem(
+    id: 3587,
+    name: '天空之镜',
+    bytes: 2214305,
+    md5: 'b292192c799398e2e3528569262a46d9',
+  ),
+  GiftVapEffectItem(
+    id: 9811,
+    name: '携手登顶',
+    bytes: 3655590,
+    md5: 'ed3c9e62a78f22393e76e76669f23cba',
+  ),
+  GiftVapEffectItem(
+    id: 8848,
+    name: '华灯相赴',
+    bytes: 4401466,
+    md5: 'e1689134996d013ed841d31312e9d0f3',
+  ),
+  GiftVapEffectItem(
+    id: 8983,
+    name: '浪漫恋人',
+    bytes: 3071064,
+    md5: '3b366556af2d0bfebf8c8fecd7506ce0',
+  ),
+  GiftVapEffectItem(
+    id: 8368,
+    name: '一眼万年',
+    bytes: 3296076,
+    md5: '3cc320dd86e41294766f59d73836087d',
+  ),
+  GiftVapEffectItem(
+    id: 8255,
+    name: '倾心于你',
+    bytes: 835319,
+    md5: '42de0276a5de2ef78af9ea6875376cc2',
+  ),
+  GiftVapEffectItem(
+    id: 8069,
+    name: '春日秘境',
+    bytes: 4733447,
+    md5: 'bc0f1ec36270d8dd6eb55a82965bc574',
+  ),
+  GiftVapEffectItem(
+    id: 8071,
+    name: '梦游仙境',
+    bytes: 4576122,
+    md5: 'db5e1273ea866b2b03967d4d57cd0c86',
+  ),
+  GiftVapEffectItem(
+    id: 1001298,
+    name: '许愿树',
+    bytes: 1515213,
+    md5: 'eade7f52e362fde8d809fbb31c4fc3c3',
+  ),
+  GiftVapEffectItem(
+    id: 449,
+    name: '动次打次',
+    bytes: 5057061,
+    md5: '4f31855f86edd5531c144f7c796d7225',
+  ),
+];
+
+/// 和现有小礼物接近的特效，已经传到七牛，供「我的」页临时预览。
+const List<GiftVapEffectItem> giftVapSnackTestItemList = [
+  GiftVapEffectItem(
+    id: 5668,
+    name: '么么哒',
+    bytes: 966347,
+    md5: '4aa828132b15468da3f45e8028584c0a',
+  ),
+  GiftVapEffectItem(
+    id: 9746,
+    name: '棒棒糖',
+    bytes: 7179408,
+    md5: 'f2439d44d32279cac993d83a7278d34d',
+  ),
+  GiftVapEffectItem(
+    id: 9822,
+    name: '棒棒糖2',
+    bytes: 5062744,
+    md5: '69aab76ae06d464bd5ac51bbce3dcaa5',
+  ),
+  GiftVapEffectItem(
+    id: 9823,
+    name: '棒棒糖3',
+    bytes: 5600157,
+    md5: 'b010c1262903f9ea53ab7cd990a29867',
+  ),
+  GiftVapEffectItem(
+    id: 9496,
+    name: '送你糖果',
+    bytes: 3525945,
+    md5: '8b8943a6bd633951fe8d9f7f93d8664c',
+  ),
+  GiftVapEffectItem(
+    id: 9557,
+    name: '爱的抱抱',
+    bytes: 679451,
+    md5: '6d0c1c4078cba6897e9fe26923fae022',
+  ),
+  GiftVapEffectItem(
+    id: 1001329,
+    name: '抱抱宝宝',
+    bytes: 907434,
+    md5: 'dd66aa418b66b4f1018fac89dc6a4948',
+  ),
+  GiftVapEffectItem(
+    id: 1001669,
+    name: '栗子奶茶',
+    bytes: 885407,
+    md5: 'f41e896caf8c863c0f28128a3bc34c1b',
+  ),
+];
+
 /// 已下载完成、等待根播放层消费的一次播放请求。
 class GiftVapPlaybackRequest {
   const GiftVapPlaybackRequest({

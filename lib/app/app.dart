@@ -10,6 +10,7 @@ import 'package:all_flutter0709/app/theme/app_typography.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
 import 'package:all_flutter0709/core/bridge/native_events.dart';
 import 'package:all_flutter0709/core/push/getui_push_service.dart';
+import 'package:all_flutter0709/features/gift/presentation/widgets/gift_notify_banner.dart';
 import 'package:all_flutter0709/features/gift/presentation/widgets/gift_vap_overlay_host.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,8 +83,10 @@ class _SocialAppState extends ConsumerState<SocialApp>
             context,
             Stack(
               fit: StackFit.expand,
+              clipBehavior: Clip.none,
               children: [
                 child ?? const SizedBox.shrink(),
+                const GiftNotifyBanner(),
                 const GiftVapOverlayHost(),
               ],
             ),

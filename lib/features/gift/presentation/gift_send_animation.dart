@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:all_flutter0709/features/gift/presentation/gift_count_badge.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -21,7 +22,13 @@ Future<void> playGiftSendAnimation(
   }
   if (pictureUrl.isNotEmpty) {
     try {
-      await precacheImage(CachedNetworkImageProvider(pictureUrl), context);
+      await precacheImage(
+        CachedNetworkImageProvider(
+          pictureUrl,
+          cacheManager: GiftPictureCache.manager,
+        ),
+        context,
+      );
     } catch (_) {}
   }
   final driver = _driver ??= _GiftFxDriver();
@@ -259,6 +266,7 @@ class _GiftSendLayerState extends State<_GiftSendLayer>
     }
     return CachedNetworkImage(
       imageUrl: pictureUrl,
+      cacheManager: GiftPictureCache.manager,
       fit: BoxFit.contain,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,

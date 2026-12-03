@@ -1,20 +1,25 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:all_flutter0709/app/router/app_router.dart';
+import 'package:all_flutter0709/app/theme/app_dimens.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_notify_shell_gate.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
 import 'package:all_flutter0709/features/gift/presentation/widgets/gift_user_avatar.dart';
 import 'package:all_flutter0709/features/user/presentation/helpers/user_detail_navigation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _pollIntervalSeconds = 30;
+const _pollIntervalSeconds = 45;
 const _pollInterval = Duration(seconds: _pollIntervalSeconds);
 const _initialPollDelaySeconds = 1;
 const _initialPollDelay = Duration(seconds: _initialPollDelaySeconds);
 const _showDuration = Duration(milliseconds: 5500);
-const _maxPending = 5;
+const _maxPending = 8;
 const _cursorKey = 'gift_notify_first_id';
 
 const _maleBackground = Color(0xFFD9EDF7);
@@ -22,12 +27,20 @@ const _maleName = Color(0xFF245269);
 const _femaleBackground = Color(0xFFF2DEDE);
 const _femaleName = Color(0xFF843534);
 
-/// MainTab 根页面顶栏下方的送礼飘窗。
+/// 挂在路由之上的送礼飘窗，对齐主 Tab 顶栏下方。
 ///
-/// MainTab 首帧完成 1 秒后才允许首次轮询，避免与启动渲染争抢资源。
-/// 仅在本页 ticker 开启且应用在前台时，按 [_pollInterval] 拉 `gift/notitylist`。
-/// 被二级页面盖住或进入后台时停掉，当前正在播的那条直接结束。
-/// 见过的最大礼物 id 存在本机，冷启动从这条之后继续拉。
+/// 只在主 Tab 壳是当前路由且应用在前台时，按 [_pollInterval] 拉 `gift/notitylist`。
+///
+/// 必须作为根 [Stack] 的直接子节点，才能盖在 push 出来的页面上。
+
+/** DQ注释：业务逻辑
+   1、在首页（回到首页）就轮询，但是能保证轮询最多 45 秒才触发 1 次请求，即使高频 pop 到主页也是最多 45 秒才触发 1 次请求
+2、如果请求到了，就放入_pendingModelList存起来，并且看看当前是不是在主页，如果在主页就开始播放第 1 个，如果不在主页，而是在二级界面，就不播放。
+3、如果第 2步时不在主页，现在回到了主页，就检查_pendingModelList然后开始播放第 1 个
+4、如果第 2步时候再主页，就立刻播放第 1 个飘窗，如果 push 到了二级界面，第  1 个飘窗的动画继续播完，但是播完后不会再播第 2 个（因为 当前不在主页）
+5、跟着第 4 步， pop 回到主页， 发现_pendingModelList里还有没播放完的，就继续播放下一个
+ */
+ //以上逻辑有点复杂，导致代码有点复杂，我这样做的目的是怕用户被全屏礼物搞得很烦，尤其是在聊天界面平凡的被特效礼物挡住输入框
 class GiftNotifyBanner extends StatefulWidget {
   const GiftNotifyBanner({super.key});
 
@@ -48,8 +61,9 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
   int _showToken = 0;
   int _showingToken = 0;
   bool _leaving = false;
-  bool _tickerEnabled = false;
+  bool _shellVisible = false;
   bool _foreground = true;
+  bool _appliedForeground = true;
   bool _active = false;
   bool _pollInFlight = false;
   bool _initialPollReady = false;
@@ -61,6 +75,8 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _shellVisible = GiftNotifyShellGate.instance.visible;
+    GiftNotifyShellGate.instance.visibleListenable.addListener(_onShellGate);
     unawaited(_loadCursor());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -77,14 +93,12 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final enabled = TickerMode.valuesOf(context).enabled;
-    if (enabled == _tickerEnabled) {
+  void _onShellGate() {
+    final visible = GiftNotifyShellGate.instance.visible;
+    if (!mounted || visible == _shellVisible) {
       return;
     }
-    _tickerEnabled = enabled;
+    _shellVisible = visible;
     _applyActive();
   }
 
@@ -103,6 +117,7 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
   @override
   void dispose() {
     _active = false;
+    GiftNotifyShellGate.instance.visibleListenable.removeListener(_onShellGate);
     WidgetsBinding.instance.removeObserver(this);
     _initialPollTimer?.cancel();
     _pollTimer?.cancel();
@@ -111,32 +126,46 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
   }
 
   void _applyActive() {
+    final lostForeground = _appliedForeground && !_foreground;
+    _appliedForeground = _foreground;
+    if (lostForeground) {
+      _active = false;
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      _dropShowing();
+      return;
+    }
+
     final next =
-        _initialPollReady && _cursorReady && _tickerEnabled && _foreground;
+        _initialPollReady && _cursorReady && _shellVisible && _foreground;
     if (next == _active) {
       return;
     }
     _active = next;
     _pollTimer?.cancel();
     _pollTimer = null;
-    _cancelHold();
-    if (!_active && _showingModel != null) {
-      _showingModel = null;
-      _leaving = false;
+    if (!_active) {
+      return;
     }
-    if (_active) {
-      _scheduleNextPoll();
-    }
+    _scheduleNextPoll();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted || !_active) {
         return;
       }
-      if (_active) {
-        _pump();
-      } else {
-        setState(() {});
-      }
+      _pump();
     });
+  }
+
+  void _dropShowing() {
+    _cancelHold();
+    if (_showingModel == null && !_leaving) {
+      return;
+    }
+    _showingModel = null;
+    _leaving = false;
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _scheduleNextPoll() {
@@ -318,8 +347,15 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
   }
 
   void _openReceiver(GiftNotifyModel notifyModel) {
-    openUserDetailPage(
+    final navigatorContext = ProviderScope.containerOf(
       context,
+      listen: false,
+    ).read(appRouterProvider).routerDelegate.navigatorKey.currentContext;
+    if (navigatorContext == null || !navigatorContext.mounted) {
+      return;
+    }
+    openUserDetailPage(
+      navigatorContext,
       userId: notifyModel.toUserId,
       name: notifyModel.toName,
       avatar: notifyModel.toAvatar,
@@ -332,12 +368,17 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     if (notifyModel == null) {
       return const SizedBox.shrink();
     }
-    return _GiftNotifyCard(
-      key: ValueKey<int>(notifyModel.id),
-      notifyModel: notifyModel,
-      leaving: _leaving,
-      onTap: () => _openReceiver(notifyModel),
-      onDismissed: _finishShowing,
+    return Positioned(
+      top: MediaQuery.paddingOf(context).top + AppDimens.toolbarHeight + 8,
+      left: 10,
+      right: 10,
+      child: _GiftNotifyCard(
+        key: ValueKey<int>(notifyModel.id),
+        notifyModel: notifyModel,
+        leaving: _leaving,
+        onTap: () => _openReceiver(notifyModel),
+        onDismissed: _finishShowing,
+      ),
     );
   }
 }
@@ -611,6 +652,7 @@ class _GiftNotifyHero extends StatelessWidget {
                 scale: 1.12,
                 child: CachedNetworkImage(
                   imageUrl: pictureUrl,
+                  cacheManager: GiftPictureCache.manager,
                   width: size,
                   height: size,
                   fit: BoxFit.contain,
