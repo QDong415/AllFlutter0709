@@ -6,7 +6,6 @@ import 'package:all_flutter0709/core/account/account.dart';
 import 'package:all_flutter0709/core/account/account_guard.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
 import 'package:all_flutter0709/core/config/app_config.dart';
-import 'package:all_flutter0709/features/gift/presentation/widgets/gift_vap_test_bar.dart';
 import 'package:all_flutter0709/features/me/data/wallet_repository.dart';
 import 'package:all_flutter0709/features/me/presentation/widgets/me_header.dart';
 import 'package:all_flutter0709/features/me/presentation/widgets/me_invite_link_dialog.dart';
@@ -184,7 +183,6 @@ class _MePageState extends ConsumerState<MePage> {
                     onCoinTap: () => _open(AppRoutes.meCoinLog),
                     onCharmTap: () => _open(AppRoutes.meCharmLog),
                   ),
-                  const GiftVapTestBar(),
                   MeMenuSection(
                     itemList: [
                       MeMenuItem(

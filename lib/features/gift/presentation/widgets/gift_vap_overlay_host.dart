@@ -53,9 +53,7 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
       return;
     }
     final request = _effectHelper.currentRequest;
-    _transitionQueue = _transitionQueue.then(
-      (_) => _applyRequest(request),
-    );
+    _transitionQueue = _transitionQueue.then((_) => _applyRequest(request));
   }
 
   Future<void> _applyRequest(GiftVapPlaybackRequest? request) async {
@@ -75,8 +73,7 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
         return;
       }
       await _start(request);
-    } catch (error) {
-      debugPrint('[GiftVap] 切换播放器失败: $error');
+    } catch (_) {
       if (request != null) {
         _effectHelper.fail(request.token);
       }
@@ -106,18 +103,11 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
     _activeToken = request.token;
     _eventSubscription = controller.events.listen(
       (event) => _onEvent(request.token, event),
-      onError: (Object error, StackTrace stackTrace) {
-        debugPrint(
-          '[GiftVap] 事件通道失败 ${request.resource.effectFile}: $error',
-        );
+      onError: (Object _, StackTrace _) {
         _fail(request.token);
       },
     );
     _watchdogTimer = Timer(_playbackWatchdogDuration, () {
-      debugPrint(
-        '[GiftVap] 播放超时 ${request.resource.effectFile} '
-        '${request.resource.name}',
-      );
       _fail(request.token);
     });
     if (mounted) {
@@ -130,8 +120,7 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
         return;
       }
       await controller.play();
-    } catch (error) {
-      debugPrint('[GiftVap] 播放失败 ${request.resource.effectFile}: $error');
+    } catch (_) {
       if (_isCurrent(session, request)) {
         _fail(request.token);
       }
@@ -150,8 +139,7 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
         _notifyStarted(token);
       case VapCompletedEvent():
         _finish(token);
-      case VapErrorEvent(:final code, :final message):
-        debugPrint('[GiftVap] 原生播放错误 code=$code message=$message');
+      case VapErrorEvent():
         _fail(token);
       default:
         break;
@@ -174,7 +162,6 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
         : _fallbackEffectDuration;
     _watchdogTimer?.cancel();
     _watchdogTimer = Timer(duration + const Duration(seconds: 2), () {
-      debugPrint('[GiftVap] 播放超过预计时长 token=$token');
       _fail(token);
     });
     _effectHelper.started(token, duration);

@@ -53,9 +53,6 @@ class GiftNotifyShellGate {
       return;
     }
     visibleListenable.value = visible;
-    debugPrint(
-      '[GiftNotify] 可轮询=$visible 壳在当前页=$_shellVisible 分支弹层=${_coveredBranchSet.length}',
-    );
   }
 }
 
@@ -73,7 +70,6 @@ class _GiftNotifyBranchObserver extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     _routeCount++;
-    _logRoute('push', route);
     _update();
   }
 
@@ -82,7 +78,6 @@ class _GiftNotifyBranchObserver extends NavigatorObserver {
     if (_routeCount > 0) {
       _routeCount--;
     }
-    _logRoute('pop', route);
     _update();
   }
 
@@ -92,11 +87,5 @@ class _GiftNotifyBranchObserver extends NavigatorObserver {
       _routeCount--;
     }
     _update();
-  }
-
-  void _logRoute(String action, Route<dynamic> route) {
-    debugPrint(
-      '[GiftNotify] 分支$action count=$_routeCount route=${route.settings.name}',
-    );
   }
 }

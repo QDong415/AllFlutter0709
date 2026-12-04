@@ -63,25 +63,21 @@ class _GiftNotifyShellVisibilityReporterState
 
   @override
   void didPush() {
-    debugPrint('[GiftNotify] 壳 didPush');
     GiftNotifyShellGate.instance.reportShellVisible(true);
   }
 
   @override
   void didPopNext() {
-    debugPrint('[GiftNotify] 壳 didPopNext');
     GiftNotifyShellGate.instance.reportShellVisible(true);
   }
 
   @override
   void didPushNext() {
-    debugPrint('[GiftNotify] 壳 didPushNext');
     GiftNotifyShellGate.instance.reportShellVisible(false);
   }
 
   @override
   void didPop() {
-    debugPrint('[GiftNotify] 壳 didPop');
     GiftNotifyShellGate.instance.reportShellVisible(false);
   }
 
