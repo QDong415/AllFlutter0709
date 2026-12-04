@@ -1517,6 +1517,27 @@ const List<GiftVapEffectItem> giftVapStageTestItemList = [
   GiftVapEffectItem(id: 1002039, name: '跨年舞台', bytes: 628613, md5: '8c789610c06f5b99054aa55b3bd8869c'),
 ];
 
+/// 浮夸的浪漫大场面，已经传到七牛和 S3，供「我的」页临时预览。
+const List<GiftVapEffectItem> giftVapGrandTestItemList = [
+  GiftVapEffectItem(id: 6174, name: '云端绮梦', bytes: 4541784, md5: 'eb9a6a2322d784a99a8d528578ecfc77'),
+  GiftVapEffectItem(id: 6412, name: '光年之恋', bytes: 5135587, md5: 'd369502f5d186e13e730a294dd2aa378'),
+  GiftVapEffectItem(id: 8262, name: '时空之恋', bytes: 5125677, md5: '801ff1649b396a19c5c20095e73a459d'),
+  GiftVapEffectItem(id: 6872, name: '一生所爱', bytes: 5095584, md5: '633ed67c3e3e0734932932aead612c41'),
+  GiftVapEffectItem(id: 2499, name: '海洋之心', bytes: 5198931, md5: '6971403f9a2bd54e023886efa169b9db'),
+  GiftVapEffectItem(id: 6153, name: '臻爱降临', bytes: 4686075, md5: '104b54c45902478ef58b1471d9657e0e'),
+  GiftVapEffectItem(id: 8854, name: '凤凰于飞', bytes: 6236740, md5: 'af86497e34bf52ce4e54363e2ed495e9'),
+  GiftVapEffectItem(id: 3873, name: '海誓山盟', bytes: 5106183, md5: 'fb3b11d73d043acce56f8a81164af1db'),
+  GiftVapEffectItem(id: 9755, name: '云中鲸', bytes: 6454072, md5: 'b2cfeb6bb43deaef73a42971b41793d4'),
+  GiftVapEffectItem(id: 8849, name: '星河赴约', bytes: 5419316, md5: 'f0cfe0e982966afc0649db9dc31356b5'),
+  GiftVapEffectItem(id: 6172, name: '极光之约', bytes: 4464990, md5: '1ad472b63253995dd8388294f520fbf6'),
+  GiftVapEffectItem(id: 8261, name: '天际示爱', bytes: 5112255, md5: '4bf1e6223561ac4324afd1eb716d1fbf'),
+  GiftVapEffectItem(id: 8074, name: '春和景明', bytes: 5342683, md5: 'd44a4642b192b524f3836ad76debfa5c'),
+  GiftVapEffectItem(id: 7161, name: '山河秋意浓', bytes: 5281486, md5: '57b6aba3be7a8e6d651484516fcc67bb'),
+  GiftVapEffectItem(id: 3107, name: '十里桃花', bytes: 4865567, md5: '505f8ff9a3b1f1bd29dfa58108e81b19'),
+  GiftVapEffectItem(id: 1830, name: '天空之城', bytes: 2496729, md5: '669b6d8b2758b1e2138e7f7a6634266f'),
+  GiftVapEffectItem(id: 9033, name: '月下泛舟', bytes: 4891217, md5: 'c09685fb699f56fc596d70ae4a87902d'),
+];
+
 /// VAP 播放来源。
 enum GiftVapPlaybackSource { test, notify }
 

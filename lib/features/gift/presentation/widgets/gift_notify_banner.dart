@@ -294,7 +294,7 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     if (maxId > (_firstId ?? 0)) {
       _rememberCursor(maxId);
     }
-    _sortPending();
+    _trimPending();
     _log('入队后 pending=${_pendingIds()} cursor=$_firstId');
   }
 
@@ -338,10 +338,7 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     } catch (_) {}
   }
 
-  void _sortPending() {
-    _pendingItemList.sort(
-      (a, b) => b.notifyModel.id.compareTo(a.notifyModel.id),
-    );
+  void _trimPending() {
     if (_pendingItemList.length <= _maxPending) {
       return;
     }

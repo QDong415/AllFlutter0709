@@ -6,9 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('单价不到 51 时提示最少凑够件数', () {
-    expect(giftBroadcastTooltip(10), '\u3164x 6 可全服广播\u3164');
-    expect(giftBroadcastTooltip(50), '\u3164x 2 可全服广播\u3164');
-    expect(giftBroadcastTooltip(1), '\u3164x 51 可全服广播\u3164');
+    expect(giftBroadcastTooltip(10), '\u3164x 6 即可全服广播\u3164');
+    expect(giftBroadcastTooltip(50), '\u3164x 2 即可全服广播\u3164');
+    expect(giftBroadcastTooltip(1), '\u3164x 51 即可全服广播\u3164');
   });
 
   test('单价达到 51 时不凑件数，点选文案是全服广播', () {
@@ -50,7 +50,7 @@ void main() {
   testWidgets('点选便宜礼物后在上方弹出凑件数气泡', (tester) async {
     const gift = GiftModel(giftId: 1, title: '玫瑰', picture: '', price: 10);
     await tester.pumpWidget(_tile(gift, selected: false, tooltipNonce: 0));
-    expect(find.textContaining('可全服广播'), findsNothing);
+    expect(find.textContaining('即可全服广播'), findsNothing);
 
     await tester.pumpWidget(
       _tile(gift, selected: true, tooltipNonce: 1, tooltipLcd: '6'),
@@ -58,7 +58,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.textContaining('可全服广播'), findsOneWidget);
+    expect(find.textContaining('即可全服广播'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -83,7 +83,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('全服广播'), findsOneWidget);
-    expect(find.textContaining('可全服广播'), findsNothing);
+    expect(find.textContaining('即可全服广播'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

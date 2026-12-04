@@ -9,10 +9,16 @@ class GiftRepository {
   const GiftRepository();
 
   /// 拉取未下架礼物，按价格从低到高。
-  Future<List<GiftModel>> fetchGiftList() async {
+  ///
+  /// [standard] 0 是普通，1 是高级。服务端缺省也按 0 处理。
+  Future<List<GiftModel>> fetchGiftList({int standard = 0}) async {
     final response = await HttpClient.instance.get(
       '/api/banner/giftlist',
-      queryParameters: const <String, dynamic>{'page': '1', 'pagesize': '100'},
+      queryParameters: <String, dynamic>{
+        'page': '1',
+        'pagesize': '100',
+        'standard': '$standard',
+      },
     );
     final json = response.data;
     if (json is! Map<String, dynamic>) {

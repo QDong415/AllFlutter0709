@@ -181,6 +181,13 @@ class GiftVapTestBar extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           _GiftVapTestRow(itemList: giftVapStageTestItemList),
+          const SizedBox(height: 10),
+          Text(
+            '浮夸大礼',
+            style: TextStyle(fontSize: 13, color: palette.secondaryText),
+          ),
+          const SizedBox(height: 8),
+          _GiftVapTestRow(itemList: giftVapGrandTestItemList),
         ],
       ),
     );

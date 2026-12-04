@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:all_flutter0709/app/theme/app_colors.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
@@ -17,7 +18,7 @@ const giftCountOptions = <int>[1, 10, 66, 100, 188, 520, 1314];
 
 /// 打开送礼面板。面板保持打开，可连点。
 ///
-/// 无论礼物列表滚到哪里，向右滑都会让面板跟手向下收回。
+/// 左右滑切换页面。已经在第 0 页时，再向右滑让面板跟手向下收回。
 /// [onCombo] 每次点击立刻回调，用来播动画，数量是这一轮连击的累计。
 /// [type] 1 为动态，4 为聊天。动态需要带上 [feedId]。
 Future<void> showGiftSheet(
@@ -78,22 +79,44 @@ class GiftSheet extends ConsumerStatefulWidget {
   ConsumerState<GiftSheet> createState() => _GiftSheetState();
 }
 
-class _GiftSheetState extends ConsumerState<GiftSheet> {
+/// 一个 tab 自己的礼物目录和选中态。0 普通，1 高级。
+class _GiftCatalog {
+  List<GiftModel> gifts = const [];
+  int? selectedGiftId;
+  int? tooltipGiftId;
+  int tooltipNonce = 0;
+  String tooltipLabel = '';
+  String tooltipLcd = '';
+  bool loading = true;
+  String errorText = '';
+
+  GiftModel? get selected {
+    for (final giftModel in gifts) {
+      if (giftModel.giftId == selectedGiftId) {
+        return giftModel;
+      }
+    }
+    return null;
+  }
+}
+
+class _GiftSheetState extends ConsumerState<GiftSheet>
+    with SingleTickerProviderStateMixin {
   final GiftRepository _repository = const GiftRepository();
+  late final TabController _tabController;
+  late final PageController _pageController;
+  int? _tabTapTarget;
   late final GiftSendCoordinator _sendCoordinator;
   StreamSubscription<GiftSendEvent>? _sendSubscription;
   final Map<int, _PendingCombo> _submitted = <int, _PendingCombo>{};
-  List<GiftModel> _giftModelList = const [];
-  int? _selectedGiftId;
-  int? _tooltipGiftId;
-  int _tooltipNonce = 0;
-  String _tooltipLabel = '';
-  String _tooltipLcd = '';
+  final List<_GiftCatalog> _catalogs = <_GiftCatalog>[
+    _GiftCatalog(),
+    _GiftCatalog(),
+  ];
+  int _settledTab = 0;
   final Set<int> _homeHintGiftIds = <int>{};
   int _count = 1;
   int _coin = 0;
-  bool _loading = true;
-  String _errorText = '';
   Timer? _comboTimer;
   int _hits = 0;
   int _pendingSpent = 0;
@@ -105,48 +128,144 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
     super.initState();
     _sendCoordinator = ref.read(giftSendCoordinatorProvider);
     _sendSubscription = _sendCoordinator.events.listen(_onSendEvent);
+    _tabController = TabController(length: 2, vsync: this);
+    _pageController = PageController();
+    _tabController.addListener(_onTabChanged);
     _load();
   }
 
+  void _onTabChanged() {
+    final index = _tabController.index;
+    if (index != _settledTab) {
+      setState(() => _settledTab = index);
+    }
+    if (!_tabController.indexIsChanging) {
+      _tabTapTarget = null;
+      return;
+    }
+    final target = _tabController.index;
+    if (_tabTapTarget == target || !_pageController.hasClients) {
+      return;
+    }
+    _tabTapTarget = target;
+    _pageController.animateToPage(
+      target,
+      duration: _tabController.animationDuration,
+      curve: Curves.ease,
+    );
+  }
+
+  bool _onSheetScroll(ScrollNotification notification) {
+    if (_isVerticalGiftListScroll(notification)) {
+      _hideGiftTooltips();
+    }
+    return _syncTabOffset(notification);
+  }
+
+  /// 手指按住礼物列表上下拖。松手后的惯性、左右切 tab 不算。
+  bool _isVerticalGiftListScroll(ScrollNotification notification) {
+    return notification.metrics.axis == Axis.vertical &&
+        notification is ScrollStartNotification &&
+        notification.dragDetails != null;
+  }
+
+  void _hideGiftTooltips() {
+    var changed = false;
+    for (final catalog in _catalogs) {
+      if (catalog.tooltipGiftId == null && catalog.tooltipNonce == 0) {
+        continue;
+      }
+      catalog.tooltipGiftId = null;
+      catalog.tooltipLabel = '';
+      catalog.tooltipLcd = '';
+      catalog.tooltipNonce = 0;
+      changed = true;
+    }
+    if (changed) {
+      setState(() {});
+    }
+  }
+
+  bool _syncTabOffset(ScrollNotification notification) {
+    if (notification.depth != 0) {
+      return false;
+    }
+    if (notification is! ScrollUpdateNotification &&
+        notification is! ScrollEndNotification) {
+      return false;
+    }
+    if (!_pageController.hasClients || _tabController.indexIsChanging) {
+      return false;
+    }
+    final page = _pageController.page;
+    if (page == null) {
+      return false;
+    }
+    if ((page - _tabController.index).abs() > 1 ||
+        notification is ScrollEndNotification) {
+      _tabController.index = page
+          .round()
+          .clamp(0, _tabController.length - 1)
+          .toInt();
+    }
+    if (!_tabController.indexIsChanging) {
+      _tabController.offset = (page - _tabController.index)
+          .clamp(-1.0, 1.0)
+          .toDouble();
+    }
+    return false;
+  }
+
   Future<void> _load() async {
+    await Future.wait<void>([_loadCatalog(0), _loadCatalog(1), _loadCoin()]);
+  }
+
+  Future<void> _loadCatalog(int standard) async {
+    final catalog = _catalogs[standard];
     try {
-      final results = await Future.wait<Object>([
-        _repository.fetchGiftList(),
-        _repository.fetchCoin(),
-      ]);
+      final gifts = await _repository.fetchGiftList(standard: standard);
       if (!mounted) {
         return;
       }
-      final giftModelList = results[0] as List<GiftModel>;
+      final stillSelected = gifts.any(
+        (giftModel) => giftModel.giftId == catalog.selectedGiftId,
+      );
       setState(() {
-        _giftModelList = giftModelList;
-        _coin = results[1] as int;
-        _selectedGiftId = giftModelList.isEmpty
-            ? null
-            : giftModelList.first.giftId;
-        _loading = false;
-        _errorText = '';
+        catalog.gifts = gifts;
+        catalog.selectedGiftId = stillSelected
+            ? catalog.selectedGiftId
+            : (gifts.isEmpty ? null : gifts.first.giftId);
+        catalog.loading = false;
+        catalog.errorText = '';
       });
-      unawaited(_sendCoordinator.syncAccountCoin(_coin));
     } catch (error) {
       if (!mounted) {
         return;
       }
       setState(() {
-        _loading = false;
-        _errorText = _messageOf(error);
+        catalog.loading = false;
+        catalog.errorText = _messageOf(error);
       });
     }
   }
 
-  GiftModel? get _selected {
-    for (final giftModel in _giftModelList) {
-      if (giftModel.giftId == _selectedGiftId) {
-        return giftModel;
+  Future<void> _loadCoin() async {
+    try {
+      final coin = await _repository.fetchCoin();
+      if (!mounted) {
+        return;
       }
+      setState(() => _coin = coin);
+      unawaited(_sendCoordinator.syncAccountCoin(_coin));
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      AppToast.show(context, _messageOf(error));
     }
-    return null;
   }
+
+  GiftModel? get _selected => _catalogs[_settledTab].selected;
 
   @override
   void dispose() {
@@ -156,6 +275,9 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
       _submitCombo(pending);
     }
     _sendSubscription?.cancel();
+    _tabController.removeListener(_onTabChanged);
+    _pageController.dispose();
+    _tabController.dispose();
     super.dispose();
   }
 
@@ -192,10 +314,11 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
     setState(() {
       _coin -= cost;
       if (showHomeHint) {
-        _tooltipGiftId = giftModel.giftId;
-        _tooltipLabel = giftHomeEffectTooltip;
-        _tooltipLcd = '';
-        _tooltipNonce++;
+        final catalog = _catalogs[_settledTab];
+        catalog.tooltipGiftId = giftModel.giftId;
+        catalog.tooltipLabel = giftHomeEffectTooltip;
+        catalog.tooltipLcd = '';
+        catalog.tooltipNonce++;
       }
     });
     widget.onCombo?.call(giftModel, totalCount);
@@ -315,19 +438,22 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
         height: 560 + bottom,
         child: Column(
           children: [
-            const SizedBox(height: 12),
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: palette.brightness == Brightness.dark
-                    ? palette.chevron
-                    : const Color(0xFFE0E0E0),
-                borderRadius: BorderRadius.circular(2),
+            const SizedBox(height: 8),
+            _buildTabs(context),
+            const SizedBox(height: 10),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onSheetScroll,
+                child: PageView(
+                  controller: _pageController,
+                  physics: GiftSheetTabScrollPhysics(
+                    parent: const PageScrollPhysics(),
+                    dismiss: GiftSheetDismissScope.maybeOf(context),
+                  ),
+                  children: [_buildGrid(context, 0), _buildGrid(context, 1)],
+                ),
               ),
             ),
-            const SizedBox(height: 8),
-            Expanded(child: _buildGrid(context)),
             Container(
               height: 52 + bottom,
               padding: EdgeInsets.only(bottom: bottom),
@@ -366,13 +492,49 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
     );
   }
 
-  Widget _buildGrid(BuildContext context) {
+  Widget _buildTabs(BuildContext context) {
+    final palette = context.palette;
+    final unselectedColor = palette.brightness == Brightness.dark
+        ? const Color(0xFFB8B8B8)
+        : const Color(0xFF666666);
+    // TabBar 在可滚动时会缩成文字宽度，外层再撑满并靠左，避免被 Column 居中。
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TabBar(
+        controller: _tabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        padding: const EdgeInsets.only(left: 4),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+        labelColor: palette.ink,
+        unselectedLabelColor: unselectedColor,
+        indicatorSize: TabBarIndicatorSize.label,
+        indicator: const UnderlineTabIndicator(
+          borderSide: BorderSide(width: 3, color: AppColors.link),
+        ),
+        dividerColor: Colors.transparent,
+        dividerHeight: 0,
+        labelStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+        ),
+        tabs: const [
+          Tab(height: 40, text: '普通'),
+          Tab(height: 40, text: '高级'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGrid(BuildContext context, int tabIndex) {
+    final catalog = _catalogs[tabIndex];
     final palette = context.palette;
     final scrollController = ModalScrollController.of(context);
     const scrollPhysics = AlwaysScrollableScrollPhysics(
       parent: ClampingScrollPhysics(),
     );
-    if (_loading) {
+    if (catalog.loading) {
       return ListView(
         controller: scrollController,
         physics: scrollPhysics,
@@ -384,7 +546,7 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
         ],
       );
     }
-    if (_errorText.isNotEmpty) {
+    if (catalog.errorText.isNotEmpty) {
       return ListView(
         controller: scrollController,
         physics: scrollPhysics,
@@ -396,11 +558,14 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _errorText,
+                    catalog.errorText,
                     style: TextStyle(color: palette.secondaryText),
                   ),
                   const SizedBox(height: 8),
-                  TextButton(onPressed: _load, child: const Text('重试')),
+                  TextButton(
+                    onPressed: () => _loadCatalog(tabIndex),
+                    child: const Text('重试'),
+                  ),
                 ],
               ),
             ),
@@ -408,7 +573,7 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
         ],
       );
     }
-    if (_giftModelList.isEmpty) {
+    if (catalog.gifts.isEmpty) {
       return ListView(
         controller: scrollController,
         physics: scrollPhysics,
@@ -435,18 +600,24 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
         crossAxisSpacing: 8,
         childAspectRatio: 0.72,
       ),
-      itemCount: _giftModelList.length,
+      itemCount: catalog.gifts.length,
       itemBuilder: (context, index) {
-        final item = _giftModelList[index];
-        final selected = item.giftId == _selectedGiftId;
+        final item = catalog.gifts[index];
+        final selected = item.giftId == catalog.selectedGiftId;
         return GiftSheetTile(
           giftModel: item,
           selected: selected,
-          tooltipNonce: _tooltipGiftId == item.giftId ? _tooltipNonce : 0,
-          tooltipLabel: _tooltipGiftId == item.giftId ? _tooltipLabel : '',
-          tooltipLcd: _tooltipGiftId == item.giftId ? _tooltipLcd : '',
+          tooltipNonce: catalog.tooltipGiftId == item.giftId
+              ? catalog.tooltipNonce
+              : 0,
+          tooltipLabel: catalog.tooltipGiftId == item.giftId
+              ? catalog.tooltipLabel
+              : '',
+          tooltipLcd: catalog.tooltipGiftId == item.giftId
+              ? catalog.tooltipLcd
+              : '',
           onTap: () {
-            final changed = item.giftId != _selectedGiftId;
+            final changed = item.giftId != catalog.selectedGiftId;
             if (_hits > 0 && changed) {
               final pending = _takeCombo();
               if (pending != null) {
@@ -459,22 +630,22 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
             final broadcastCount = giftBroadcastCount(item.price);
             final alreadyBroadcast = item.price >= giftBroadcastCoinThreshold;
             setState(() {
-              _selectedGiftId = item.giftId;
+              catalog.selectedGiftId = item.giftId;
               if (broadcastCount != null) {
-                _tooltipGiftId = item.giftId;
-                _tooltipLabel = '';
-                _tooltipLcd = '$broadcastCount';
-                _tooltipNonce++;
+                catalog.tooltipGiftId = item.giftId;
+                catalog.tooltipLabel = '';
+                catalog.tooltipLcd = '$broadcastCount';
+                catalog.tooltipNonce++;
               } else if (alreadyBroadcast) {
-                _tooltipGiftId = item.giftId;
-                _tooltipLabel = giftDirectBroadcastTooltip;
-                _tooltipLcd = '';
-                _tooltipNonce++;
+                catalog.tooltipGiftId = item.giftId;
+                catalog.tooltipLabel = giftDirectBroadcastTooltip;
+                catalog.tooltipLcd = '';
+                catalog.tooltipNonce++;
               } else {
-                _tooltipGiftId = null;
-                _tooltipLabel = '';
-                _tooltipLcd = '';
-                _tooltipNonce = 0;
+                catalog.tooltipGiftId = null;
+                catalog.tooltipLabel = '';
+                catalog.tooltipLcd = '';
+                catalog.tooltipNonce = 0;
               }
             });
           },

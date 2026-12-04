@@ -16,8 +16,8 @@ const String giftDirectBroadcastTooltip = '全服广播';
 /// 液晶「x N」前面的普通字。x 画在液晶数字里，这里只留撑宽用的 U+3164。
 const String giftBroadcastBeforeLcd = '\u3164';
 
-/// 液晶数字后面的普通字。「可全服广播」保持气泡原字体。
-const String giftBroadcastAfterLcd = ' 可全服广播\u3164';
+/// 液晶数字后面的普通字。「即可全服广播」保持气泡原字体。
+const String giftBroadcastAfterLcd = ' 即可全服广播\u3164';
 
 /// 单价不到门槛时，返回最少件数。已达到或单价无效时返回 null。
 int? giftBroadcastCount(int price) {
@@ -27,14 +27,14 @@ int? giftBroadcastCount(int price) {
   return (giftBroadcastCoinThreshold + price - 1) ~/ price;
 }
 
-/// 单价不到 [giftBroadcastCoinThreshold] 时，返回「x N 可全服广播」。
+/// 单价不到 [giftBroadcastCoinThreshold] 时，返回「x N 即可全服广播」。
 /// N 是让单价 × N 达到门槛的最少件数。已达到或单价无效时返回 null。
 String? giftBroadcastTooltip(int price) {
   final count = giftBroadcastCount(price);
   if (count == null) {
     return null;
   }
-  return '\u3164x $count 可全服广播\u3164';
+  return '\u3164x $count 即可全服广播\u3164';
 }
 
 /// 这一下发送的金币大于门槛，且这个礼物本次打开还没提示过。

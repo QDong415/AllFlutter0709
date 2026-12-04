@@ -189,6 +189,7 @@ class GiftNotifyModel {
     required this.effectFile,
     required this.effectBytes,
     required this.effectMd5,
+    required this.standard,
   });
 
   final int id;
@@ -205,6 +206,9 @@ class GiftNotifyModel {
   final String effectFile;
   final int effectBytes;
   final String effectMd5;
+
+  /// 1 为高档礼物。飘窗里高档礼物先于普通礼物播放。
+  final int standard;
 
   /// 礼物图地址。
   String get pictureUrl => giftPictureUrl(picture);
@@ -229,6 +233,7 @@ class GiftNotifyModel {
       effectFile: json['effect_file']?.toString().trim() ?? '',
       effectBytes: _readInt(json['effect_bytes']),
       effectMd5: json['effect_md5']?.toString().trim().toLowerCase() ?? '',
+      standard: _readInt(json['standard']),
     );
   }
 }

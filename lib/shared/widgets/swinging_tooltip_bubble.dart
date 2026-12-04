@@ -239,12 +239,14 @@ class _TooltipBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final isDark = palette.brightness == Brightness.dark;
-    final textStyle = TextStyle(
-      fontSize: 14,
-      height: 1,
-      fontWeight: FontWeight.w500,
-      decoration: TextDecoration.none,
-      color: isDark ? Colors.white : const Color(0xFF333333),
+    final textStyle = DefaultTextStyle.of(context).style.merge(
+      TextStyle(
+        fontSize: 14,
+        height: 1,
+        fontWeight: FontWeight.w500,
+        decoration: TextDecoration.none,
+        color: isDark ? Colors.white : const Color(0xFF333333),
+      ),
     );
     final span = hint
         ? TextSpan(
@@ -261,7 +263,7 @@ class _TooltipBubble extends StatelessWidget {
             ],
           )
         : TextSpan(text: label, style: textStyle);
-    final lcdFontSize = MediaQuery.textScalerOf(context).scale(23);
+    final lcdFontSize = MediaQuery.textScalerOf(context).scale(21);
     final textWidth = lcdLabel.isEmpty
         ? _measureWidth(context, span)
         : _measureWidth(
@@ -277,8 +279,8 @@ class _TooltipBubble extends StatelessWidget {
                 context,
                 TextSpan(text: textAfterLcd, style: textStyle),
               );
-    // 多留 2 逻辑像素，避免字宽取整后挤出气泡，调试模式在字下画出黄线。
-    final width = math.max(_width, textWidth + _padding.horizontal + 2);
+    // 液晶描边和设备字体会有少量额外像素，留足安全边距避免右侧溢出条。
+    final width = math.max(_width, textWidth + _padding.horizontal + 16);
     final content = lcdLabel.isEmpty
         ? Text.rich(span, maxLines: 1, softWrap: false)
         : Row(

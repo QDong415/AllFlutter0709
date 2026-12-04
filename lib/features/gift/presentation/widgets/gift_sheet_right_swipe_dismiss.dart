@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 /// 礼物面板的右滑下沉关闭层。
 ///
-/// 手指向右移动多少，面板就向下移动多少；纵向列表滚到哪里都能触发。
-/// 松手后根据距离和速度决定继续下沉关闭，或者回弹到原位。
+/// 横向滑动交给里面的 [PageView]。滑到第 0 页之后继续向右，
+/// 多出来的距离才让面板跟手向下收回。
 class GiftSheetRightSwipeDismiss extends StatefulWidget {
   const GiftSheetRightSwipeDismiss({super.key, required this.child});
 
@@ -14,15 +14,124 @@ class GiftSheetRightSwipeDismiss extends StatefulWidget {
       _GiftSheetRightSwipeDismissState();
 }
 
+/// 把第 0 页右侧的越界拖动交给 [GiftSheetRightSwipeDismiss]。
+class GiftSheetDismissScope extends InheritedWidget {
+  const GiftSheetDismissScope({
+    super.key,
+    required this.link,
+    required super.child,
+  });
+
+  final GiftSheetDismissLink link;
+
+  static GiftSheetDismissLink? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<GiftSheetDismissScope>()
+        ?.link;
+  }
+
+  @override
+  bool updateShouldNotify(GiftSheetDismissScope oldWidget) {
+    return link != oldWidget.link;
+  }
+}
+
+/// [GiftSheetTabScrollPhysics] 和关闭层之间的通道。
+class GiftSheetDismissLink {
+  _GiftSheetRightSwipeDismissState? _state;
+
+  double get progress => _state?.progress ?? 0;
+
+  /// 手指往右为正。返回还应交给页面滚动的剩余位移。
+  double applyUserOffset(double offset) {
+    return _state?.applyUserOffset(offset) ?? offset;
+  }
+
+  /// [ballisticVelocity] 与滚动物理一致：手指往右时为负。
+  void settle(double ballisticVelocity) {
+    _state?.settle(ballisticVelocity);
+  }
+}
+
+/// 礼物面板分页的滚动物理。
+///
+/// 页面还没到第 0 页时，横滑只翻页。已经在第 0 页再往右拖，
+/// 这段位移改为面板下沉，不再移动页面。
+class GiftSheetTabScrollPhysics extends ScrollPhysics {
+  const GiftSheetTabScrollPhysics({super.parent, this.dismiss});
+
+  static const _edgeTolerance = 0.000001;
+
+  final GiftSheetDismissLink? dismiss;
+
+  @override
+  GiftSheetTabScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return GiftSheetTabScrollPhysics(
+      parent: buildParent(ancestor),
+      dismiss: dismiss,
+    );
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    final link = dismiss;
+    if (link == null || offset == 0) {
+      return super.applyPhysicsToUserOffset(position, offset);
+    }
+    // 手指往右时 offset 为正，会把滚动位置往第 0 页推。
+    if (offset > 0) {
+      if (link.progress > 0) {
+        return link.applyUserOffset(offset);
+      }
+      final room = position.pixels - position.minScrollExtent;
+      if (room <= _edgeTolerance) {
+        return link.applyUserOffset(offset);
+      }
+      if (offset > room) {
+        link.applyUserOffset(offset - room);
+        // 正好停在第 0 页，不让 iOS 的弹性物理把页面再带到负偏移。
+        return room;
+      }
+    } else if (link.progress > 0) {
+      return link.applyUserOffset(offset);
+    }
+    return super.applyPhysicsToUserOffset(position, offset);
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    final link = dismiss;
+    if (link == null) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    final atStart = position.pixels <= position.minScrollExtent;
+    if (link.progress > 0 || (atStart && velocity < 0)) {
+      link.settle(velocity);
+      if (position.pixels < position.minScrollExtent) {
+        // 防御旧帧已经产生的负偏移：仍保留 PageView 的边界回弹。
+        return super.createBallisticSimulation(position, 0);
+      }
+      return null;
+    }
+    return super.createBallisticSimulation(position, velocity);
+  }
+}
+
 class _GiftSheetRightSwipeDismissState extends State<GiftSheetRightSwipeDismiss>
     with SingleTickerProviderStateMixin {
   static const _dismissProgress = 0.35;
   static const _minFlingVelocity = 700.0;
   static const _settleDuration = Duration(milliseconds: 220);
 
+  final GiftSheetDismissLink _link = GiftSheetDismissLink();
   late final AnimationController _dismissController;
   double _dragExtent = 0;
   bool _isClosing = false;
+
+  double get progress => _dismissController.value;
 
   double get _sheetHeight {
     final renderObject = context.findRenderObject();
@@ -35,52 +144,38 @@ class _GiftSheetRightSwipeDismissState extends State<GiftSheetRightSwipeDismiss>
   @override
   void initState() {
     super.initState();
+    _link._state = this;
     _dismissController = AnimationController(
       vsync: this,
       duration: _settleDuration,
     );
   }
 
-  void _handleDragStart(DragStartDetails details) {
+  double applyUserOffset(double offset) {
     if (_isClosing) {
-      return;
+      return 0;
     }
-    _dismissController.stop();
-    _dragExtent = _dismissController.value * _sheetHeight;
+    if (_dismissController.isAnimating) {
+      _dismissController.stop();
+      _dragExtent = _dismissController.value * _sheetHeight;
+    }
+    final height = _sheetHeight;
+    final previous = _dragExtent;
+    _dragExtent = (previous + offset).clamp(0.0, height).toDouble();
+    _dismissController.value = _dragExtent / height;
+    return offset - (_dragExtent - previous);
   }
 
-  void _handleDragUpdate(DragUpdateDetails details) {
+  void settle(double ballisticVelocity) {
     if (_isClosing) {
       return;
     }
-    _dragExtent = (_dragExtent + details.delta.dx)
-        .clamp(0.0, _sheetHeight)
-        .toDouble();
-    _dismissController.value = _dragExtent / _sheetHeight;
-  }
-
-  void _handleDragEnd(DragEndDetails details) {
-    if (_isClosing) {
-      return;
-    }
-    final velocity = details.velocity.pixelsPerSecond.dx;
+    final fingerVelocity = -ballisticVelocity;
     final shouldClose =
-        velocity >= _minFlingVelocity ||
+        fingerVelocity >= _minFlingVelocity ||
         _dismissController.value >= _dismissProgress;
-    if (shouldClose && velocity > -_minFlingVelocity) {
+    if (shouldClose && fingerVelocity > -_minFlingVelocity) {
       _close();
-      return;
-    }
-    _dragExtent = 0;
-    _dismissController.animateBack(
-      0,
-      duration: _settleDuration,
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  void _handleDragCancel() {
-    if (_isClosing) {
       return;
     }
     _dragExtent = 0;
@@ -111,18 +206,15 @@ class _GiftSheetRightSwipeDismissState extends State<GiftSheetRightSwipeDismiss>
 
   @override
   void dispose() {
+    _link._state = null;
     _dismissController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragStart: _handleDragStart,
-      onHorizontalDragUpdate: _handleDragUpdate,
-      onHorizontalDragEnd: _handleDragEnd,
-      onHorizontalDragCancel: _handleDragCancel,
+    return GiftSheetDismissScope(
+      link: _link,
       child: AnimatedBuilder(
         animation: _dismissController,
         builder: (context, child) {

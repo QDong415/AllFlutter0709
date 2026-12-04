@@ -530,7 +530,7 @@ class _EmojiPreviewBubble extends StatelessWidget {
   const _EmojiPreviewBubble({required this.emojiModel});
 
   static const bubbleWidth = 132.0;
-  static const bubbleHeight = 136.0;
+  static const bubbleHeight = 140.0;
   static const gap = 15.0;
 
   final ReactionEmojiModel emojiModel;
