@@ -4,10 +4,11 @@ import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
 import 'package:all_flutter0709/features/gift/presentation/controllers/gift_send_coordinator.dart';
-import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
+import 'package:all_flutter0709/features/gift/presentation/widgets/gift_sheet_right_swipe_dismiss.dart';
+import 'package:all_flutter0709/features/gift/presentation/widgets/gift_sheet_tile.dart';
 import 'package:all_flutter0709/shared/widgets/app_toast.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:modal_bottom_sheet/modal_bottom_sheet.dart';
 
@@ -16,6 +17,7 @@ const giftCountOptions = <int>[1, 10, 66, 100, 188, 520, 1314];
 
 /// 打开送礼面板。面板保持打开，可连点。
 ///
+/// 无论礼物列表滚到哪里，向右滑都会让面板跟手向下收回。
 /// [onCombo] 每次点击立刻回调，用来播动画，数量是这一轮连击的累计。
 /// [type] 1 为动态，4 为聊天。动态需要带上 [feedId]。
 Future<void> showGiftSheet(
@@ -27,19 +29,29 @@ Future<void> showGiftSheet(
   void Function(GiftModel giftModel, int count)? onCombo,
 }) {
   final palette = context.palette;
-  return showMaterialModalBottomSheet<void>(
+  final theme = Theme.of(context);
+  return showCustomModalBottomSheet<void>(
     context: context,
-    backgroundColor: palette.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
+    containerWidget: (context, animation, child) => child,
     builder: (context) {
-      return GiftSheet(
-        toUserId: toUserId,
-        type: type,
-        feedId: feedId,
-        chat: chat,
-        onCombo: onCombo,
+      return GiftSheetRightSwipeDismiss(
+        child: Theme(
+          data: theme,
+          child: Material(
+            color: palette.card,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: GiftSheet(
+              toUserId: toUserId,
+              type: type,
+              feedId: feedId,
+              chat: chat,
+              onCombo: onCombo,
+            ),
+          ),
+        ),
       );
     },
   );
@@ -73,6 +85,11 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
   final Map<int, _PendingCombo> _submitted = <int, _PendingCombo>{};
   List<GiftModel> _giftModelList = const [];
   int? _selectedGiftId;
+  int? _tooltipGiftId;
+  int _tooltipNonce = 0;
+  String _tooltipLabel = '';
+  String _tooltipLcd = '';
+  final Set<int> _homeHintGiftIds = <int>{};
   int _count = 1;
   int _coin = 0;
   bool _loading = true;
@@ -165,7 +182,22 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
     _hits += 1;
     _pendingSpent += cost;
     final totalCount = _hits * _comboUnitCount;
-    setState(() => _coin -= cost);
+    final showHomeHint = shouldShowGiftHomeEffectHint(
+      spent: cost,
+      alreadyShown: _homeHintGiftIds.contains(giftModel.giftId),
+    );
+    if (showHomeHint) {
+      _homeHintGiftIds.add(giftModel.giftId);
+    }
+    setState(() {
+      _coin -= cost;
+      if (showHomeHint) {
+        _tooltipGiftId = giftModel.giftId;
+        _tooltipLabel = giftHomeEffectTooltip;
+        _tooltipLcd = '';
+        _tooltipNonce++;
+      }
+    });
     widget.onCombo?.call(giftModel, totalCount);
     _comboTimer?.cancel();
     _comboTimer = Timer(const Duration(seconds: 2), () {
@@ -280,7 +312,7 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
       top: false,
       bottom: false,
       child: SizedBox(
-        height: 460 + bottom,
+        height: 560 + bottom,
         child: Column(
           children: [
             const SizedBox(height: 12),
@@ -294,20 +326,7 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '送礼物',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: palette.titleText,
-                  ),
-                ),
-              ),
-            ),
+            const SizedBox(height: 8),
             Expanded(child: _buildGrid(context)),
             Container(
               height: 52 + bottom,
@@ -420,69 +439,45 @@ class _GiftSheetState extends ConsumerState<GiftSheet> {
       itemBuilder: (context, index) {
         final item = _giftModelList[index];
         final selected = item.giftId == _selectedGiftId;
-        return GestureDetector(
+        return GiftSheetTile(
+          giftModel: item,
+          selected: selected,
+          tooltipNonce: _tooltipGiftId == item.giftId ? _tooltipNonce : 0,
+          tooltipLabel: _tooltipGiftId == item.giftId ? _tooltipLabel : '',
+          tooltipLcd: _tooltipGiftId == item.giftId ? _tooltipLcd : '',
           onTap: () {
-            if (_hits > 0 && item.giftId != _selectedGiftId) {
+            final changed = item.giftId != _selectedGiftId;
+            if (_hits > 0 && changed) {
               final pending = _takeCombo();
               if (pending != null) {
                 _submitCombo(pending);
               }
             }
-            setState(() => _selectedGiftId = item.giftId);
+            if (changed) {
+              HapticFeedback.lightImpact();
+            }
+            final broadcastCount = giftBroadcastCount(item.price);
+            final alreadyBroadcast = item.price >= giftBroadcastCoinThreshold;
+            setState(() {
+              _selectedGiftId = item.giftId;
+              if (broadcastCount != null) {
+                _tooltipGiftId = item.giftId;
+                _tooltipLabel = '';
+                _tooltipLcd = '$broadcastCount';
+                _tooltipNonce++;
+              } else if (alreadyBroadcast) {
+                _tooltipGiftId = item.giftId;
+                _tooltipLabel = giftDirectBroadcastTooltip;
+                _tooltipLcd = '';
+                _tooltipNonce++;
+              } else {
+                _tooltipGiftId = null;
+                _tooltipLabel = '';
+                _tooltipLcd = '';
+                _tooltipNonce = 0;
+              }
+            });
           },
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: selected
-                  ? (palette.brightness == Brightness.dark
-                        ? const Color(0x33E85D75)
-                        : const Color(0xFFFFF3F5))
-                  : (palette.brightness == Brightness.dark
-                        ? palette.pressed
-                        : const Color(0xFFF7F7F7)),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: selected ? const Color(0xFFE85D75) : Colors.transparent,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Column(
-                children: [
-                  Expanded(
-                    child: item.pictureUrl.isEmpty
-                        ? Icon(
-                            Icons.card_giftcard,
-                            color: palette.secondaryText,
-                          )
-                        : CachedNetworkImage(
-                            imageUrl: item.pictureUrl,
-                            cacheManager: GiftPictureCache.manager,
-                            fit: BoxFit.contain,
-                            errorWidget: (context, url, error) => Icon(
-                              Icons.card_giftcard,
-                              color: palette.secondaryText,
-                            ),
-                          ),
-                  ),
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: palette.titleText),
-                  ),
-                  Text(
-                    '${item.price}金币',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: palette.brightness == Brightness.dark
-                          ? palette.secondaryText
-                          : const Color(0xFF888888),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         );
       },
     );
