@@ -261,7 +261,7 @@ class _TooltipBubble extends StatelessWidget {
             ],
           )
         : TextSpan(text: label, style: textStyle);
-    final lcdFontSize = MediaQuery.textScalerOf(context).scale(16);
+    final lcdFontSize = MediaQuery.textScalerOf(context).scale(23);
     final textWidth = lcdLabel.isEmpty
         ? _measureWidth(context, span)
         : _measureWidth(

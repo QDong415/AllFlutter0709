@@ -24,6 +24,9 @@ class ReceivedGiftSectionState extends State<ReceivedGiftSection>
     with SingleTickerProviderStateMixin {
   static const _appearDuration = Duration(milliseconds: 320);
 
+  /// 个人主页礼物墙只展示价值最高的前若干种。
+  static const _maxGiftCount = 12;
+
   final GiftRepository _repository = const GiftRepository();
 
   List<ReceivedGift> _gifts = const <ReceivedGift>[];
@@ -108,7 +111,11 @@ class ReceivedGiftSectionState extends State<ReceivedGiftSection>
       setState(() => _loading = true);
     }
     try {
-      final gifts = await _repository.fetchReceivedGifts(toUserId: userId);
+      final gifts = await _repository.fetchReceivedGifts(
+        toUserId: userId,
+        page: 1,
+        pageSize: _maxGiftCount,
+      );
       var senders = const <TopSender>[];
       try {
         senders = await _repository.fetchTopSenders(userId);
@@ -120,12 +127,15 @@ class ReceivedGiftSectionState extends State<ReceivedGiftSection>
       if (!mounted || serial != _loadSerial) {
         return;
       }
+      final visibleGifts = gifts.length > _maxGiftCount
+          ? gifts.sublist(0, _maxGiftCount)
+          : gifts;
       setState(() {
-        _gifts = gifts;
+        _gifts = visibleGifts;
         _senders = senders;
         _loading = false;
       });
-      _syncAppearAnimation(hasGifts: gifts.isNotEmpty);
+      _syncAppearAnimation(hasGifts: visibleGifts.isNotEmpty);
     } catch (_) {
       if (!mounted || serial != _loadSerial) {
         return;

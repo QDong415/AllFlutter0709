@@ -40,6 +40,7 @@ dependencies:
   go_router: ^17.3.0
   cached_network_image: ^3.4.1
   flutter_cache_manager: ^3.4.1
+  file: ^7.0.1
   logger: ^2.7.0
   shared_preferences: ^2.5.5
   chat_bottom_container: ^0.5.2

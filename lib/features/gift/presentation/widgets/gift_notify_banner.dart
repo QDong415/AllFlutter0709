@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:all_flutter0709/app/router/app_router.dart';
@@ -7,6 +8,7 @@ import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
 import 'package:all_flutter0709/features/gift/presentation/helpers/gift_notify_shell_gate.dart';
 import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_vap_effect_helper.dart';
 import 'package:all_flutter0709/features/gift/presentation/widgets/gift_user_avatar.dart';
 import 'package:all_flutter0709/features/user/presentation/helpers/user_detail_navigation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -14,11 +16,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _pollIntervalSeconds = 45;
+const _pollIntervalSeconds = 30;
 const _pollInterval = Duration(seconds: _pollIntervalSeconds);
 const _initialPollDelaySeconds = 1;
 const _initialPollDelay = Duration(seconds: _initialPollDelaySeconds);
-const _showDuration = Duration(milliseconds: 5500);
+const _defaultShowDuration = Duration(milliseconds: 5500);
+const _exitDuration = Duration(milliseconds: 360);
 const _maxPending = 8;
 const _cursorKey = 'gift_notify_first_id';
 
@@ -34,7 +37,7 @@ const _femaleName = Color(0xFF843534);
 /// 必须作为根 [Stack] 的直接子节点，才能盖在 push 出来的页面上。
 
 /** DQ注释：业务逻辑
-   1、在首页（回到首页）就轮询，但是能保证轮询最多 45 秒才触发 1 次请求，即使高频 pop 到主页也是最多 45 秒才触发 1 次请求
+   1、在首页（回到首页）就轮询，但是能保证轮询最多 30 秒才触发 1 次请求，即使高频 pop 到主页也是最多 30 秒才触发 1 次请求
 2、如果请求到了，就放入_pendingModelList存起来，并且看看当前是不是在主页，如果在主页就开始播放第 1 个，如果不在主页，而是在二级界面，就不播放。
 3、如果第 2步时不在主页，现在回到了主页，就检查_pendingModelList然后开始播放第 1 个
 4、如果第 2步时候再主页，就立刻播放第 1 个飘窗，如果 push 到了二级界面，第  1 个飘窗的动画继续播完，但是播完后不会再播第 2 个（因为 当前不在主页）
@@ -51,12 +54,15 @@ class GiftNotifyBanner extends StatefulWidget {
 class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     with WidgetsBindingObserver {
   final GiftRepository _repository = const GiftRepository();
-  final List<GiftNotifyModel> _pendingModelList = <GiftNotifyModel>[];
+  final GiftVapEffectHelper _effectHelper = GiftVapEffectHelper.instance;
+  final List<_GiftNotifyPendingItem> _pendingItemList =
+      <_GiftNotifyPendingItem>[];
 
   Timer? _initialPollTimer;
   Timer? _pollTimer;
   Timer? _holdTimer;
   GiftNotifyModel? _showingModel;
+  _GiftNotifyPendingItem? _activeItem;
   int? _firstId;
   int _showToken = 0;
   int _showingToken = 0;
@@ -68,6 +74,9 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
   bool _pollInFlight = false;
   bool _initialPollReady = false;
   bool _cursorReady = false;
+  bool _activeBannerStarted = false;
+  bool _activeBannerDone = false;
+  bool _activeEffectDone = false;
   DateTime? _lastPollStartedAt;
   Future<void> _cursorWriteQueue = Future<void>.value();
 
@@ -99,6 +108,7 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
       return;
     }
     _shellVisible = visible;
+    _log('主Tab ${visible ? '可见' : '被盖住'}');
     _applyActive();
   }
 
@@ -111,6 +121,7 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
       return;
     }
     _foreground = foreground;
+    _log(foreground ? '回到前台' : '进入后台');
     _applyActive();
   }
 
@@ -122,6 +133,8 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     _initialPollTimer?.cancel();
     _pollTimer?.cancel();
     _holdTimer?.cancel();
+    _activeItem = null;
+    _effectHelper.cancelPlayback();
     super.dispose();
   }
 
@@ -132,6 +145,7 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
       _active = false;
       _pollTimer?.cancel();
       _pollTimer = null;
+      _log('进后台收掉当前飘窗 id=${_showingModel?.id}');
       _dropShowing();
       return;
     }
@@ -144,6 +158,11 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     _active = next;
     _pollTimer?.cancel();
     _pollTimer = null;
+    _log(
+      _active
+          ? '开始轮询与播放 pending=${_pendingIds()}'
+          : '暂停轮询，正在播的 id=${_showingModel?.id} 继续 pending=${_pendingIds()}',
+    );
     if (!_active) {
       return;
     }
@@ -158,7 +177,13 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
 
   void _dropShowing() {
     _cancelHold();
-    if (_showingModel == null && !_leaving) {
+    final hadActiveItem = _activeItem != null;
+    _activeItem = null;
+    _activeBannerStarted = false;
+    _activeBannerDone = false;
+    _activeEffectDone = false;
+    _effectHelper.cancelPlayback();
+    if (_showingModel == null && !_leaving && !hadActiveItem) {
       return;
     }
     _showingModel = null;
@@ -188,9 +213,11 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     }
 
     if (delay == Duration.zero) {
+      _log('到达轮询间隔，立即请求');
       unawaited(_poll());
       return;
     }
+    _log('距上次请求不足 ${_pollIntervalSeconds}s，${delay.inSeconds}s 后再请求');
     _pollTimer = Timer(delay, () {
       _pollTimer = null;
       unawaited(_poll());
@@ -206,6 +233,7 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
     }
     _pollInFlight = true;
     _lastPollStartedAt = DateTime.now();
+    _log('请求 gift/notitylist firstId=$_firstId');
     try {
       final notifyModelList = await _repository.fetchNotifyList(
         firstId: _firstId,
@@ -213,11 +241,17 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
       if (!mounted) {
         return;
       }
+      _log(
+        '请求返回 ${notifyModelList.length} 条 ids=${notifyModelList.map((item) => item.id).toList()}',
+      );
       _enqueue(notifyModelList);
       if (_active) {
         _pump();
+      } else {
+        _log('返回时已离开主Tab，只入队 pending=${_pendingIds()}');
       }
-    } catch (_) {
+    } catch (error) {
+      _log('请求失败 $error');
       // 轮询失败时保持已有队列与游标，等待下一轮。
     } finally {
       _pollInFlight = false;
@@ -239,21 +273,29 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
       if (_firstId != null && notifyModel.id <= _firstId!) {
         continue;
       }
-      if (_showingModel?.id == notifyModel.id) {
+      if (_activeItem?.notifyModel.id == notifyModel.id) {
         continue;
       }
-      final alreadyPending = _pendingModelList.any(
-        (item) => item.id == notifyModel.id,
+      final alreadyPending = _pendingItemList.any(
+        (item) => item.notifyModel.id == notifyModel.id,
       );
       if (alreadyPending) {
         continue;
       }
-      _pendingModelList.add(notifyModel);
+      final pendingItem = _GiftNotifyPendingItem.fromModel(notifyModel);
+      if (notifyModel.effectFile.isNotEmpty && pendingItem.resource == null) {
+        _log(
+          '动效元数据无效，降级普通飘窗 id=${notifyModel.id} '
+          'file=${notifyModel.effectFile}',
+        );
+      }
+      _pendingItemList.add(pendingItem);
     }
     if (maxId > (_firstId ?? 0)) {
       _rememberCursor(maxId);
     }
     _sortPending();
+    _log('入队后 pending=${_pendingIds()} cursor=$_firstId');
   }
 
   /// 读本机游标。读完之前不发请求，避免冷启动先按「最近 5 分钟」把旧礼物再拉一次。
@@ -297,36 +339,247 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
   }
 
   void _sortPending() {
-    _pendingModelList.sort((a, b) => b.id.compareTo(a.id));
-    if (_pendingModelList.length <= _maxPending) {
+    _pendingItemList.sort(
+      (a, b) => b.notifyModel.id.compareTo(a.notifyModel.id),
+    );
+    if (_pendingItemList.length <= _maxPending) {
       return;
     }
-    _pendingModelList.removeRange(_maxPending, _pendingModelList.length);
+    _pendingItemList.removeRange(_maxPending, _pendingItemList.length);
   }
 
   void _pump({bool rebuildIfIdle = false}) {
-    if (!_active || _showingModel != null) {
+    if (!_active || _activeItem != null) {
+      if (_pendingItemList.isNotEmpty || _activeItem != null) {
+        _log(
+          '暂不开下一条 active=$_active showing=${_activeItem?.notifyModel.id} '
+          'pending=${_pendingIds()}',
+        );
+      }
       return;
     }
-    if (_pendingModelList.isEmpty) {
+    if (_pendingItemList.isEmpty) {
       if (rebuildIfIdle) {
         setState(() {});
       }
       return;
     }
-    final notifyModel = _pendingModelList.removeAt(0);
+
+    for (var index = 0; index < _pendingItemList.length; index++) {
+      final pendingItem = _pendingItemList[index];
+      switch (pendingItem.effectState) {
+        case _GiftNotifyEffectState.none:
+          _pendingItemList.removeAt(index);
+          _startBannerOnly(pendingItem);
+          return;
+        case _GiftNotifyEffectState.waiting:
+          pendingItem.effectState = _GiftNotifyEffectState.inspecting;
+          unawaited(_inspectEffect(pendingItem));
+          return;
+        case _GiftNotifyEffectState.inspecting:
+          return;
+        case _GiftNotifyEffectState.downloading:
+          continue;
+        case _GiftNotifyEffectState.ready:
+          _pendingItemList.removeAt(index);
+          _startWithEffect(pendingItem);
+          return;
+      }
+    }
+
+    _log('所有待播礼物都在下载 pending=${_pendingIds()}');
+  }
+
+  Future<void> _inspectEffect(_GiftNotifyPendingItem pendingItem) async {
+    final resource = pendingItem.resource;
+    if (resource == null) {
+      return;
+    }
+    _log(
+      '准备动效 id=${pendingItem.notifyModel.id} file=${resource.effectFile}',
+    );
+    try {
+      final result = await _effectHelper.prepare(resource);
+      if (!mounted || !_pendingItemList.contains(pendingItem)) {
+        return;
+      }
+      final file = result.file;
+      if (file != null) {
+        pendingItem.file = file;
+        pendingItem.effectState = _GiftNotifyEffectState.ready;
+        _log('动效缓存就绪 id=${pendingItem.notifyModel.id}');
+        _pump();
+        return;
+      }
+
+      pendingItem.effectState = _GiftNotifyEffectState.downloading;
+      unawaited(_waitForDownload(pendingItem, result.downloadFuture!));
+      _log(
+        '动效进入下载 id=${pendingItem.notifyModel.id} '
+        'file=${resource.effectFile} bytes=${resource.bytes}',
+      );
+      _pump();
+    } catch (error) {
+      _removeAfterEffectFailure(pendingItem, error);
+    }
+  }
+
+  Future<void> _waitForDownload(
+    _GiftNotifyPendingItem pendingItem,
+    Future<File> downloadFuture,
+  ) async {
+    try {
+      final file = await downloadFuture;
+      if (!mounted || !_pendingItemList.contains(pendingItem)) {
+        return;
+      }
+      pendingItem.file = file;
+      pendingItem.effectState = _GiftNotifyEffectState.ready;
+      _log('动效下载就绪 id=${pendingItem.notifyModel.id}');
+      _pump();
+    } catch (error) {
+      _removeAfterEffectFailure(pendingItem, error);
+    }
+  }
+
+  void _removeAfterEffectFailure(
+    _GiftNotifyPendingItem pendingItem,
+    Object error,
+  ) {
+    if (!mounted || !_pendingItemList.remove(pendingItem)) {
+      return;
+    }
+    _log('动效下载失败，移除 id=${pendingItem.notifyModel.id} error=$error');
+    _pump(rebuildIfIdle: true);
+  }
+
+  void _startBannerOnly(_GiftNotifyPendingItem pendingItem) {
+    _activeItem = pendingItem;
+    _activeBannerStarted = false;
+    _activeBannerDone = false;
+    _activeEffectDone = true;
+    _log(
+      '开始普通飘窗 id=${pendingItem.notifyModel.id} '
+      '剩余 pending=${_pendingIds()}',
+    );
+    _showBanner(pendingItem.notifyModel, _defaultShowDuration);
+  }
+
+  void _startWithEffect(_GiftNotifyPendingItem pendingItem) {
+    final resource = pendingItem.resource;
+    final file = pendingItem.file;
+    if (resource == null || file == null) {
+      _startBannerOnly(pendingItem);
+      return;
+    }
+
+    _activeItem = pendingItem;
+    _activeBannerStarted = false;
+    _activeBannerDone = false;
+    _activeEffectDone = false;
+    _log(
+      '请求播放动效 id=${pendingItem.notifyModel.id} '
+      'file=${resource.effectFile}',
+    );
+    final accepted = _effectHelper.playNotify(
+      resource: resource,
+      file: file,
+      onStarted: (duration) => _onEffectStarted(pendingItem, duration),
+      onCompleted: () => _onEffectCompleted(pendingItem),
+      onFailed: () => _onEffectFailed(pendingItem),
+    );
+    if (!accepted) {
+      _log('正式动效通道忙，降级普通飘窗 id=${pendingItem.notifyModel.id}');
+      _activeEffectDone = true;
+      _showBanner(pendingItem.notifyModel, _defaultShowDuration);
+    }
+  }
+
+  void _onEffectStarted(
+    _GiftNotifyPendingItem pendingItem,
+    Duration duration,
+  ) {
+    if (!mounted || !identical(_activeItem, pendingItem)) {
+      return;
+    }
+    _log(
+      '动效开始 id=${pendingItem.notifyModel.id} '
+      'duration=${duration.inMilliseconds}ms',
+    );
+    // 有动效时不按估算时长收飘窗，等播放器真正完成后再开始退场。
+    _showBanner(pendingItem.notifyModel);
+  }
+
+  void _onEffectCompleted(_GiftNotifyPendingItem pendingItem) {
+    if (!mounted || !identical(_activeItem, pendingItem)) {
+      return;
+    }
+    _activeEffectDone = true;
+    _log('动效完成 id=${pendingItem.notifyModel.id}');
+    if (!_activeBannerStarted) {
+      if (!_active) {
+        _activeItem = null;
+        _activeBannerStarted = false;
+        pendingItem.effectState = _GiftNotifyEffectState.none;
+        _pendingItemList.insert(0, pendingItem);
+        return;
+      }
+      _showBanner(pendingItem.notifyModel, _defaultShowDuration);
+    } else {
+      _beginBannerExit();
+    }
+    _finishActiveIfReady();
+  }
+
+  void _onEffectFailed(_GiftNotifyPendingItem pendingItem) {
+    if (!mounted || !identical(_activeItem, pendingItem)) {
+      return;
+    }
+    _activeEffectDone = true;
+    _log('动效播放失败，保留顶部飘窗 id=${pendingItem.notifyModel.id}');
+    if (!_activeBannerStarted) {
+      if (!_active) {
+        _activeItem = null;
+        _activeBannerStarted = false;
+        pendingItem.effectState = _GiftNotifyEffectState.none;
+        _pendingItemList.insert(0, pendingItem);
+        return;
+      }
+      _showBanner(pendingItem.notifyModel, _defaultShowDuration);
+    } else {
+      _beginBannerExit();
+    }
+    _finishActiveIfReady();
+  }
+
+  void _showBanner(GiftNotifyModel notifyModel, [Duration? leaveDelay]) {
+    _activeBannerStarted = true;
     final token = ++_showToken;
     setState(() {
       _showingModel = notifyModel;
       _showingToken = token;
       _leaving = false;
     });
-    _holdTimer = Timer(_showDuration, () {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    if (leaveDelay == null) {
+      return;
+    }
+    _holdTimer = Timer(leaveDelay, () {
       if (!mounted || token != _showToken) {
         return;
       }
-      setState(() => _leaving = true);
+      _beginBannerExit();
     });
+  }
+
+  void _beginBannerExit() {
+    if (!mounted || _showingModel == null || _leaving) {
+      return;
+    }
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    setState(() => _leaving = true);
   }
 
   void _finishShowing() {
@@ -337,7 +590,33 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
       _showingModel = null;
       _leaving = false;
     });
+    _activeBannerDone = true;
+    _log('顶部飘窗结束 id=${_activeItem?.notifyModel.id}');
+    _finishActiveIfReady();
+  }
+
+  void _finishActiveIfReady() {
+    if (!_activeBannerDone || !_activeEffectDone) {
+      return;
+    }
+    _log('一条礼物全部结束 id=${_activeItem?.notifyModel.id}');
+    _activeItem = null;
+    _activeBannerStarted = false;
+    _activeBannerDone = false;
+    _activeEffectDone = false;
     _pump(rebuildIfIdle: true);
+  }
+
+  // 联调日志，确认后删除。控制台过滤 GiftNotify。
+  void _log(String message) {
+    debugPrint('[GiftNotify] $message');
+  }
+
+  String _pendingIds() {
+    return _pendingItemList
+        .map((item) => item.notifyModel.id)
+        .toList()
+        .toString();
   }
 
   void _cancelHold() {
@@ -383,6 +662,48 @@ class _GiftNotifyBannerState extends State<GiftNotifyBanner>
   }
 }
 
+enum _GiftNotifyEffectState { none, waiting, inspecting, downloading, ready }
+
+/// 一条待播礼物及其动效准备状态。
+class _GiftNotifyPendingItem {
+  _GiftNotifyPendingItem({
+    required this.notifyModel,
+    required this.resource,
+    required this.effectState,
+  });
+
+  factory _GiftNotifyPendingItem.fromModel(GiftNotifyModel notifyModel) {
+    final effectFile = notifyModel.effectFile.trim();
+    final effectMd5 = notifyModel.effectMd5.trim().toLowerCase();
+    final metadataValid =
+        effectFile.isNotEmpty &&
+        notifyModel.effectBytes > 0 &&
+        RegExp(r'^[a-f0-9]{32}$').hasMatch(effectMd5);
+    if (!metadataValid) {
+      return _GiftNotifyPendingItem(
+        notifyModel: notifyModel,
+        resource: null,
+        effectState: _GiftNotifyEffectState.none,
+      );
+    }
+    return _GiftNotifyPendingItem(
+      notifyModel: notifyModel,
+      resource: GiftVapEffectResource(
+        effectFile: effectFile,
+        name: notifyModel.title,
+        bytes: notifyModel.effectBytes,
+        md5: effectMd5,
+      ),
+      effectState: _GiftNotifyEffectState.waiting,
+    );
+  }
+
+  final GiftNotifyModel notifyModel;
+  final GiftVapEffectResource? resource;
+  _GiftNotifyEffectState effectState;
+  File? file;
+}
+
 /// 一条飘窗：条带文案 + 右侧礼物略高出条带，停留时缓动浮动。
 class _GiftNotifyCard extends StatefulWidget {
   const _GiftNotifyCard({
@@ -425,7 +746,7 @@ class _GiftNotifyCardState extends State<_GiftNotifyCard>
     _presenceController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 420),
-      reverseDuration: const Duration(milliseconds: 360),
+      reverseDuration: _exitDuration,
     )..forward();
     _floatController = AnimationController(
       vsync: this,

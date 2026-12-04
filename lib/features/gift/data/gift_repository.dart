@@ -88,14 +88,24 @@ class GiftRepository {
   }
 
   /// 收到的礼物汇总。至少要传 [toUserId] 或 [feedId]。
+  ///
+  /// [page] 与 [pageSize] 同时传入时只取该页；不传则由服务端返回全部。
   Future<List<ReceivedGift>> fetchReceivedGifts({
     String? toUserId,
     String? feedId,
     int? type,
+    int? page,
+    int? pageSize,
   }) {
     return _fetchItems(
       '/api/gift/feed_giftlist',
-      _giftQuery(toUserId: toUserId, feedId: feedId, type: type),
+      _giftQuery(
+        toUserId: toUserId,
+        feedId: feedId,
+        type: type,
+        page: page,
+        pageSize: pageSize,
+      ),
       ReceivedGift.fromJson,
     );
   }

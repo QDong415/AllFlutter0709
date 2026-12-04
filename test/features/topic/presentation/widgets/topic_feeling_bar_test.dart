@@ -100,6 +100,39 @@ void main() {
 
     expect(find.text('长按冲击波'), findsNothing);
   });
+
+  testWidgets('表态名称变长时气泡按九宫格拉宽', (tester) async {
+    const shortName = '微笑';
+    const longName = '这是一段比较长的表态名称';
+    final shortWidth = await _bubbleWidth(tester, shortName);
+    final longWidth = await _bubbleWidth(tester, longName);
+
+    expect(shortWidth, 83);
+    expect(longWidth, greaterThan(shortWidth));
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<double> _bubbleWidth(WidgetTester tester, String name) async {
+  final feelings = [
+    FeelingModel(
+      image: 'assets/emoji/reaction/14_微笑.png',
+      count: 1,
+      name: name,
+    ),
+  ];
+  await tester.pumpWidget(_app(feelings));
+  await tester.pumpWidget(
+    _app(feelings, animatedFeelingId: '14', animationNonce: 1),
+  );
+  await tester.pump();
+  return tester.getSize(_bubbleImage()).width;
+}
+
+Finder _bubbleImage() {
+  return find.byWidgetPredicate(
+    (widget) => widget is Image && widget.centerSlice != null,
+  );
 }
 
 Widget _app(

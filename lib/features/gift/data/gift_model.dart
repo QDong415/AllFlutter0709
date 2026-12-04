@@ -12,6 +12,7 @@ class GiftModel {
     required this.title,
     required this.picture,
     required this.price,
+    this.effectFile = '',
   });
 
   final int giftId;
@@ -19,8 +20,14 @@ class GiftModel {
   final String picture;
   final int price;
 
+  /// 动效文件。空字符串表示没有动效。
+  final String effectFile;
+
   /// 礼物图地址。
   String get pictureUrl => giftPictureUrl(picture);
+
+  /// 这个礼物带可播放的动效。
+  bool get hasEffect => effectFile.isNotEmpty;
 
   factory GiftModel.fromJson(Map<String, dynamic> json) {
     return GiftModel(
@@ -28,6 +35,7 @@ class GiftModel {
       title: json['title']?.toString() ?? '',
       picture: json['picture']?.toString() ?? '',
       price: _readInt(json['price']),
+      effectFile: json['effect_file']?.toString().trim() ?? '',
     );
   }
 }
@@ -178,6 +186,9 @@ class GiftNotifyModel {
     required this.toGender,
     required this.title,
     required this.picture,
+    required this.effectFile,
+    required this.effectBytes,
+    required this.effectMd5,
   });
 
   final int id;
@@ -191,6 +202,9 @@ class GiftNotifyModel {
   final int toGender;
   final String title;
   final String picture;
+  final String effectFile;
+  final int effectBytes;
+  final String effectMd5;
 
   /// 礼物图地址。
   String get pictureUrl => giftPictureUrl(picture);
@@ -212,6 +226,9 @@ class GiftNotifyModel {
       toGender: _readInt(json['to_gender']),
       title: json['title']?.toString() ?? '',
       picture: json['picture']?.toString() ?? '',
+      effectFile: json['effect_file']?.toString().trim() ?? '',
+      effectBytes: _readInt(json['effect_bytes']),
+      effectMd5: json['effect_md5']?.toString().trim().toLowerCase() ?? '',
     );
   }
 }

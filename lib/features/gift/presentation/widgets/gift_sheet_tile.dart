@@ -205,7 +205,18 @@ class _GiftSheetTileState extends State<GiftSheetTile>
               Expanded(
                 child: CompositedTransformTarget(
                   link: _tooltipLink,
-                  child: _poppingPicture(palette),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(child: _poppingPicture(palette)),
+                      if (giftModel.hasEffect)
+                        const Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: _GiftEffectBadge(),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               Text(
@@ -268,6 +279,33 @@ class _GiftSheetTileState extends State<GiftSheetTile>
       fit: BoxFit.contain,
       errorWidget: (context, url, error) =>
           Icon(Icons.card_giftcard, color: palette.secondaryText),
+    );
+  }
+}
+
+/// 礼物图右下角的「动效」小标。
+class _GiftEffectBadge extends StatelessWidget {
+  const _GiftEffectBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xCC1A1A1A),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+        child: Text(
+          '动效',
+          style: TextStyle(
+            fontSize: 8,
+            height: 1.1,
+            color: Colors.white,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
     );
   }
 }

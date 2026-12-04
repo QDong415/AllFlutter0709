@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_vap_player/flutter_vap_player.dart';
 
 const _playbackWatchdogDuration = Duration(seconds: 30);
+const _fallbackEffectDuration = Duration(milliseconds: 5860);
 
 /// 应用根部的透明 VAP 播放层，位于所有 Route 之上且不参与触摸命中。
 ///
@@ -26,7 +27,9 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
   StreamSubscription<VapEvent>? _eventSubscription;
   Timer? _watchdogTimer;
   int? _activeToken;
+  int? _startedToken;
   int _session = 0;
+  Future<void> _transitionQueue = Future<void>.value();
 
   @override
   void initState() {
@@ -41,7 +44,7 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      _effectHelper.cancelAll();
+      _effectHelper.cancelPlayback();
     }
   }
 
@@ -50,14 +53,34 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
       return;
     }
     final request = _effectHelper.currentRequest;
-    if (request == null) {
-      unawaited(_releasePlayer());
-      return;
+    _transitionQueue = _transitionQueue.then(
+      (_) => _applyRequest(request),
+    );
+  }
+
+  Future<void> _applyRequest(GiftVapPlaybackRequest? request) async {
+    try {
+      if (!mounted) {
+        return;
+      }
+      final currentRequest = _effectHelper.currentRequest;
+      if (request == null) {
+        if (currentRequest == null) {
+          await _releasePlayer();
+        }
+        return;
+      }
+      if (currentRequest?.token != request.token ||
+          _activeToken == request.token) {
+        return;
+      }
+      await _start(request);
+    } catch (error) {
+      debugPrint('[GiftVap] 切换播放器失败: $error');
+      if (request != null) {
+        _effectHelper.fail(request.token);
+      }
     }
-    if (_activeToken == request.token) {
-      return;
-    }
-    unawaited(_start(request));
   }
 
   Future<void> _start(GiftVapPlaybackRequest request) async {
@@ -84,13 +107,18 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
     _eventSubscription = controller.events.listen(
       (event) => _onEvent(request.token, event),
       onError: (Object error, StackTrace stackTrace) {
-        debugPrint('[GiftVap] 事件通道失败 ${request.item.id}: $error');
-        _finish(request.token);
+        debugPrint(
+          '[GiftVap] 事件通道失败 ${request.resource.effectFile}: $error',
+        );
+        _fail(request.token);
       },
     );
     _watchdogTimer = Timer(_playbackWatchdogDuration, () {
-      debugPrint('[GiftVap] 播放超时 ${request.item.id} ${request.item.name}');
-      _finish(request.token);
+      debugPrint(
+        '[GiftVap] 播放超时 ${request.resource.effectFile} '
+        '${request.resource.name}',
+      );
+      _fail(request.token);
     });
     if (mounted) {
       setState(() {});
@@ -103,9 +131,9 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
       }
       await controller.play();
     } catch (error) {
-      debugPrint('[GiftVap] 播放失败 ${request.item.id}: $error');
+      debugPrint('[GiftVap] 播放失败 ${request.resource.effectFile}: $error');
       if (_isCurrent(session, request)) {
-        _finish(request.token);
+        _fail(request.token);
       }
     }
   }
@@ -118,14 +146,38 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
 
   void _onEvent(int token, VapEvent event) {
     switch (event) {
+      case VapStartedEvent():
+        _notifyStarted(token);
       case VapCompletedEvent():
         _finish(token);
       case VapErrorEvent(:final code, :final message):
         debugPrint('[GiftVap] 原生播放错误 code=$code message=$message');
-        _finish(token);
+        _fail(token);
       default:
         break;
     }
+  }
+
+  void _notifyStarted(int token) {
+    if (_activeToken != token || _startedToken == token) {
+      return;
+    }
+    _startedToken = token;
+    final value = _controller?.value;
+    final frameCount = value?.frameCount ?? 0;
+    final fps = value?.fps ?? 0;
+    final duration = frameCount > 0 && fps > 0
+        ? Duration(
+            microseconds: (frameCount * Duration.microsecondsPerSecond / fps)
+                .round(),
+          )
+        : _fallbackEffectDuration;
+    _watchdogTimer?.cancel();
+    _watchdogTimer = Timer(duration + const Duration(seconds: 2), () {
+      debugPrint('[GiftVap] 播放超过预计时长 token=$token');
+      _fail(token);
+    });
+    _effectHelper.started(token, duration);
   }
 
   void _finish(int token) {
@@ -133,6 +185,13 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
       return;
     }
     _effectHelper.complete(token);
+  }
+
+  void _fail(int token) {
+    if (_activeToken != token) {
+      return;
+    }
+    _effectHelper.fail(token);
   }
 
   Future<void> _releasePlayer({bool invalidateSession = true}) async {
@@ -146,6 +205,7 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
     final controller = _controller;
     _controller = null;
     _activeToken = null;
+    _startedToken = null;
     if (mounted && controller != null) {
       setState(() {});
     }
@@ -157,7 +217,7 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _effectHelper.playbackRequestListenable.removeListener(_onRequestChanged);
-    _effectHelper.cancelAll();
+    _effectHelper.cancelPlayback();
     _watchdogTimer?.cancel();
     unawaited(_eventSubscription?.cancel());
     unawaited(_controller?.dispose());
@@ -170,9 +230,16 @@ class _GiftVapOverlayHostState extends State<GiftVapOverlayHost>
     if (controller == null) {
       return const SizedBox.shrink();
     }
+    // 顶部状态栏比底部横条更高，全屏几何中心会落在可视区域中心之下。
+    // 底部留出这段差值后，fitCenter 就对齐可视区域正中。
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final bottomGap = viewPadding.top - viewPadding.bottom;
     return IgnorePointer(
       ignoring: true,
-      child: RepaintBoundary(child: VapPlayer(controller)),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomGap > 0 ? bottomGap : 0),
+        child: RepaintBoundary(child: VapPlayer(controller)),
+      ),
     );
   }
 }

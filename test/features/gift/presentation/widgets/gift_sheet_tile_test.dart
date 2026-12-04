@@ -34,6 +34,19 @@ void main() {
     expect(giftHomeEffectTooltip, '\u3164返回首页看礼物特效\u3164');
   });
 
+  testWidgets('有动效文件的礼物在图片右下角显示动效', (tester) async {
+    const gift = GiftModel(
+      giftId: 3,
+      title: '玫瑰',
+      picture: '',
+      price: 10,
+      effectFile: 'rose.mp4',
+    );
+    await tester.pumpWidget(_tile(gift, selected: false, tooltipNonce: 0));
+
+    expect(find.text('动效'), findsOneWidget);
+  });
+
   testWidgets('点选便宜礼物后在上方弹出凑件数气泡', (tester) async {
     const gift = GiftModel(giftId: 1, title: '玫瑰', picture: '', price: 10);
     await tester.pumpWidget(_tile(gift, selected: false, tooltipNonce: 0));
