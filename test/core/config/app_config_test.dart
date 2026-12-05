@@ -1,5 +1,8 @@
 import 'package:all_flutter0709/core/config/app_config.dart';
 import 'package:all_flutter0709/core/network/app_env.dart';
+import 'package:all_flutter0709/core/utils/value_util.dart';
+import 'package:all_flutter0709/features/gift/data/gift_model.dart';
+import 'package:all_flutter0709/features/gift/presentation/helpers/gift_vap_effect_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +15,8 @@ void main() {
 
     expect(AppConfig.instance.cloudStorageHttp, AppEnv.cloudFrontBaseUrl);
     expect(AppConfig.instance.cloudStorageVideoHttp, AppEnv.s3VideoBaseUrl);
+    expect(AppConfig.instance.giftPictureHttp, AppEnv.s3VideoBaseUrl);
+    expect(AppConfig.instance.giftEffectHttp, AppEnv.qiniuBaseUrl);
     expect(AppConfig.instance.cloudStorage, CloudStorage.s3);
     expect(
       AppConfig.instance.cloudStorageThumbStyle,
@@ -59,6 +64,64 @@ void main() {
     AppConfig.instance.initialize(preferences);
 
     expect(AppConfig.instance.cloudStorageVideoHttp, 'http://s3.itopic.com.cn/');
+  });
+
+  test('礼物图前缀独立于头像和动态图', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_config_cloud_storage_http': 'https://d1y2d7egaddq37.cloudfront.net/',
+      'app_config_gift_picture_http': 'http://s3.itopic.com.cn',
+    });
+    final preferences = await SharedPreferences.getInstance();
+    AppConfig.instance.initialize(preferences);
+
+    expect(
+      AppConfig.instance.giftPictureHttp,
+      'http://s3.itopic.com.cn/',
+    );
+    expect(
+      giftPictureUrl('gift_flower_sea.png'),
+      'http://s3.itopic.com.cn/gift_flower_sea.png',
+    );
+    expect(giftPictureUrl(''), '');
+    expect(
+      giftPictureUrl('https://cdn.example.com/gift.png'),
+      'https://cdn.example.com/gift.png',
+    );
+    expect(
+      ValueUtil.getOriginalImageUrl('avatar.png'),
+      'https://d1y2d7egaddq37.cloudfront.net/avatar.png',
+    );
+  });
+
+  test('礼物动效前缀缺省七牛，可被配置覆盖', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final defaults = await SharedPreferences.getInstance();
+    AppConfig.instance.initialize(defaults);
+    expect(
+      const GiftVapEffectResource(
+        effectFile: 'gift/vap/4218.mp4',
+        name: '宇宙之心',
+        bytes: 1,
+        md5: '',
+      ).url,
+      'http://qiniu.itopic.com.cn/gift/vap/4218.mp4',
+    );
+
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'app_config_gift_effect_http': 'http://cdn.example.com',
+    });
+    final overridden = await SharedPreferences.getInstance();
+    AppConfig.instance.initialize(overridden);
+    expect(AppConfig.instance.giftEffectHttp, 'http://cdn.example.com/');
+    expect(
+      const GiftVapEffectResource(
+        effectFile: '/gift/vap/4218.mp4',
+        name: '宇宙之心',
+        bytes: 1,
+        md5: '',
+      ).url,
+      'http://cdn.example.com/gift/vap/4218.mp4',
+    );
   });
 
   test('兼容旧缓存键 oss_http', () async {

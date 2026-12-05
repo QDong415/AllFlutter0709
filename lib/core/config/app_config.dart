@@ -105,6 +105,8 @@ class AppConfig {
 
   static const _httpCacheKey = 'app_config_cloud_storage_http';
   static const _videoHttpCacheKey = 'app_config_cloud_storage_video_http';
+  static const _giftPictureHttpCacheKey = 'app_config_gift_picture_http';
+  static const _giftEffectHttpCacheKey = 'app_config_gift_effect_http';
   static const _storageCacheKey = 'app_config_cloud_storage';
   static const _thumbStyleCacheKey = 'app_config_cloud_storage_thumb_style';
   static const _imageUploadMaxMemoryCacheKey =
@@ -123,9 +125,14 @@ class AppConfig {
   static const _inviteSiteUrlCacheKey = 'app_config_invite_site_url';
   static const _inviteRewardCoinCacheKey = 'app_config_invite_reward_coin';
   static const _inviteInviteeCoinCacheKey = 'app_config_invite_invitee_coin';
+  static const _giftBroadcastCoinThresholdCacheKey =
+      'app_config_gift_broadcast_coin_threshold';
 
   /// 没拉到配置时的发图上限，单位 MB。
   static const defaultImageUploadMaxMemoryMb = 6;
+
+  /// 全服飘窗单笔金币门槛，与服务端 `gift_broadcast_coin_threshold` 一致。
+  static const defaultGiftBroadcastCoinThreshold = 51;
 
   /// 充值页「充值方式2」默认文案，跟服务端 `pay_way2` 缺省一致。
   static const defaultPayWay2 = '';
@@ -155,6 +162,8 @@ class AppConfig {
   SharedPreferences? _preferences;
   String? _cachedHttp;
   String? _cachedVideoHttp;
+  String? _cachedGiftPictureHttp;
+  String? _cachedGiftEffectHttp;
   CloudStorage? _cachedStorage;
   CloudStorageThumbStyle? _cachedThumbStyle;
   int? _cachedImageUploadMaxMemoryMb;
@@ -171,9 +180,32 @@ class AppConfig {
   String? _cachedInviteSiteUrl;
   int? _cachedInviteRewardCoin;
   int? _cachedInviteInviteeCoin;
+  int? _cachedGiftBroadcastCoinThreshold;
 
   /// 文件访问前缀，跟服务端 `oss_http`。
   String get cloudStorageHttp => _cachedHttp ?? AppEnv.cloudFrontBaseUrl;
+
+  /// 礼物静态图前缀，跟服务端 `gift_picture_http`。
+  ///
+  /// 只给礼物图用。没拉到配置时用 [AppEnv.s3VideoBaseUrl]，不回退 CloudFront。
+  String get giftPictureHttp {
+    final cached = _cachedGiftPictureHttp;
+    if (cached != null && cached.isNotEmpty) {
+      return cached;
+    }
+    return AppEnv.s3VideoBaseUrl;
+  }
+
+  /// 礼物动效播放前缀，跟服务端 `gift_effect_http`。
+  ///
+  /// 只给礼物 mp4 用。没拉到配置时用 [AppEnv.qiniuBaseUrl]。
+  String get giftEffectHttp {
+    final cached = _cachedGiftEffectHttp;
+    if (cached != null && cached.isNotEmpty) {
+      return cached;
+    }
+    return AppEnv.qiniuBaseUrl;
+  }
 
   /// 视频播放前缀，跟服务端 `oss_video_http`。
   ///
@@ -252,6 +284,11 @@ class AppConfig {
   int get inviteInviteeCoin =>
       _cachedInviteInviteeCoin ?? defaultInviteInviteeCoin;
 
+  /// 全服飘窗门槛。送礼面板凑件数、返回首页提示与服务端普通礼物飘窗筛选共用。
+  int get giftBroadcastCoinThreshold =>
+      _cachedGiftBroadcastCoinThreshold ??
+      defaultGiftBroadcastCoinThreshold;
+
   /// 拼接邀请链接：`{inviteSiteUrl}?invitecode=xxxx`
   String buildInviteLink(String inviteCode) {
     final code = inviteCode.trim();
@@ -294,6 +331,12 @@ class AppConfig {
       preferences.getString(_videoHttpCacheKey) ??
           preferences.getString('app_config_oss_video_http'),
     );
+    _cachedGiftPictureHttp = _normalizeHttp(
+      preferences.getString(_giftPictureHttpCacheKey),
+    );
+    _cachedGiftEffectHttp = _normalizeHttp(
+      preferences.getString(_giftEffectHttpCacheKey),
+    );
     _cachedStorage = CloudStorage.fromValue(
       preferences.getInt(_storageCacheKey) ??
           preferences.getInt('app_config_oss_upload'),
@@ -323,6 +366,9 @@ class AppConfig {
     _cachedInviteSiteUrl = preferences.getString(_inviteSiteUrlCacheKey);
     _cachedInviteRewardCoin = preferences.getInt(_inviteRewardCoinCacheKey);
     _cachedInviteInviteeCoin = preferences.getInt(_inviteInviteeCoinCacheKey);
+    _cachedGiftBroadcastCoinThreshold = preferences.getInt(
+      _giftBroadcastCoinThresholdCacheKey,
+    );
     // 以前设置页可选上传目标，本地覆盖作废，一律跟服务端。
     preferences.remove('app_config_cloud_storage_override');
     preferences.remove('app_config_oss_upload_override');
@@ -330,7 +376,7 @@ class AppConfig {
 
   /// 从服务端刷新配置；失败或返回空值时保留当前配置。
   ///
-  /// 仍读 `oss_http` / `oss_video_http` / `oss_upload` / `oss_thumb_style` 等。
+  /// 仍读 `oss_http` / `oss_video_http` / `gift_picture_http` / `gift_effect_http` / `oss_upload` / `oss_thumb_style` 等。
   Future<void> refresh() async {
     final preferences = _preferences;
     if (preferences == null) {
@@ -356,6 +402,20 @@ class AppConfig {
       if (videoHttp != null) {
         _cachedVideoHttp = videoHttp;
         await preferences.setString(_videoHttpCacheKey, videoHttp);
+      }
+
+      final giftPictureHttp = _normalizeHttp(
+        data['gift_picture_http']?.toString(),
+      );
+      if (giftPictureHttp != null) {
+        _cachedGiftPictureHttp = giftPictureHttp;
+        await preferences.setString(_giftPictureHttpCacheKey, giftPictureHttp);
+      }
+
+      final giftEffectHttp = _normalizeHttp(data['gift_effect_http']?.toString());
+      if (giftEffectHttp != null) {
+        _cachedGiftEffectHttp = giftEffectHttp;
+        await preferences.setString(_giftEffectHttpCacheKey, giftEffectHttp);
       }
 
       final storage = CloudStorage.fromValue(data['oss_upload']);
@@ -449,6 +509,12 @@ class AppConfig {
         rawValue: data['invite_invitee_coin'],
         cacheKey: _inviteInviteeCoinCacheKey,
         onCached: (value) => _cachedInviteInviteeCoin = value,
+      );
+      await _cacheIntPreference(
+        preferences: preferences,
+        rawValue: data['gift_broadcast_coin_threshold'],
+        cacheKey: _giftBroadcastCoinThresholdCacheKey,
+        onCached: (value) => _cachedGiftBroadcastCoinThreshold = value,
       );
     } catch (error) {
       debugPrint('[AppConfig] 刷新配置失败，继续使用本地配置: $error');

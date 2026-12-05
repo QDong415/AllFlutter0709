@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
-import 'package:all_flutter0709/core/network/app_env.dart';
+import 'package:all_flutter0709/core/config/app_config.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -26,15 +26,14 @@ class GiftVapEffectResource {
   final int bytes;
   final String md5;
 
-  /// 七牛上的完整资源地址。
+  /// 动效播放地址。前缀跟服务端 `gift_effect_http`，缺省是七牛。
   String get url {
-    final base = AppEnv.qiniuBaseUrl.endsWith('/')
-        ? AppEnv.qiniuBaseUrl
-        : '${AppEnv.qiniuBaseUrl}/';
-    final path = effectFile.startsWith('/')
-        ? effectFile.substring(1)
-        : effectFile;
-    return '$base$path';
+    final value = effectFile.trim();
+    if (value.startsWith('http')) {
+      return value;
+    }
+    final path = value.startsWith('/') ? value.substring(1) : value;
+    return '${AppConfig.instance.giftEffectHttp}$path';
   }
 
   /// 下载中的同一资源共用一个 Future。

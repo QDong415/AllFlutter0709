@@ -1,8 +1,17 @@
+import 'package:all_flutter0709/core/config/app_config.dart';
 import 'package:all_flutter0709/core/utils/value_util.dart';
 
-/// 把礼物图片文件名拼成原图地址，前缀跟当前对象存储，不加缩略图参数。
+/// 把礼物图片文件名拼成地址。只用礼物图前缀，不加缩略图参数。
+/// 头像和动态图仍走 [ValueUtil.getOriginalImageUrl]。
 String giftPictureUrl(String picture) {
-  return ValueUtil.getOriginalImageUrl(picture) ?? '';
+  final value = picture.trim();
+  if (value.isEmpty) {
+    return '';
+  }
+  if (value.startsWith('http')) {
+    return value;
+  }
+  return '${AppConfig.instance.giftPictureHttp}$value';
 }
 
 /// 礼物目录里的一项。

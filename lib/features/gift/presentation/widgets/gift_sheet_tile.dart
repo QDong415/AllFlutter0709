@@ -1,14 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:all_flutter0709/app/theme/app_palette.dart';
+import 'package:all_flutter0709/core/config/app_config.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/presentation/helpers/gift_picture_cache.dart';
 import 'package:all_flutter0709/shared/widgets/swinging_tooltip_bubble.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-
-/// 全服飘窗的单笔金币门槛。单价已经达到时不再提示凑件数。
-const int giftBroadcastCoinThreshold = 51;
 
 /// 单价已经达到门槛时，点选气泡里的文案。
 const String giftDirectBroadcastTooltip = '全服广播';
@@ -21,13 +19,14 @@ const String giftBroadcastAfterLcd = ' 即可全服广播\u3164';
 
 /// 单价不到门槛时，返回最少件数。已达到或单价无效时返回 null。
 int? giftBroadcastCount(int price) {
-  if (price <= 0 || price >= giftBroadcastCoinThreshold) {
+  final threshold = AppConfig.instance.giftBroadcastCoinThreshold;
+  if (price <= 0 || price >= threshold) {
     return null;
   }
-  return (giftBroadcastCoinThreshold + price - 1) ~/ price;
+  return (threshold + price - 1) ~/ price;
 }
 
-/// 单价不到 [giftBroadcastCoinThreshold] 时，返回「x N 即可全服广播」。
+/// 单价不到全服飘窗门槛时，返回「x N 即可全服广播」。
 /// N 是让单价 × N 达到门槛的最少件数。已达到或单价无效时返回 null。
 String? giftBroadcastTooltip(int price) {
   final count = giftBroadcastCount(price);
@@ -42,7 +41,8 @@ bool shouldShowGiftHomeEffectHint({
   required int spent,
   required bool alreadyShown,
 }) {
-  return !alreadyShown && spent > giftBroadcastCoinThreshold;
+  return !alreadyShown &&
+      spent > AppConfig.instance.giftBroadcastCoinThreshold;
 }
 
 /// 两端是 U+3164，用来把气泡撑宽。不要改成普通空格。

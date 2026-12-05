@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:all_flutter0709/app/theme/app_colors.dart';
+import 'package:all_flutter0709/core/config/app_config.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_repository.dart';
@@ -628,7 +629,8 @@ class _GiftSheetState extends ConsumerState<GiftSheet>
               HapticFeedback.lightImpact();
             }
             final broadcastCount = giftBroadcastCount(item.price);
-            final alreadyBroadcast = item.price >= giftBroadcastCoinThreshold;
+            final alreadyBroadcast =
+                item.price >= AppConfig.instance.giftBroadcastCoinThreshold;
             setState(() {
               catalog.selectedGiftId = item.giftId;
               if (broadcastCount != null) {
