@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-const Duration _kCycleDuration = Duration(milliseconds: 4480);
+const Duration _kCycleDuration = Duration(milliseconds: 3896);
 const double _kFrostLongEdge = 160;
 const double _kFrostBlurSigma = 8;
 const double _kHoleOpaqueStop = 0.86;
