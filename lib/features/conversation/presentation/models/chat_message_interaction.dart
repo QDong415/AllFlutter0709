@@ -1,3 +1,4 @@
+import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_item.dart';
 import 'package:flutter/material.dart';
 
@@ -20,6 +21,7 @@ class ChatMessageActions {
     this.onAvatarTap,
     this.onMessageTap,
     this.onMessageLongPress,
+    this.onQuoteTap,
   });
 
   static const empty = ChatMessageActions();
@@ -27,4 +29,7 @@ class ChatMessageActions {
   final ValueChanged<MessageItem>? onAvatarTap;
   final ValueChanged<MessageItem>? onMessageTap;
   final ValueChanged<ChatBubbleLongPressDetails>? onMessageLongPress;
+
+  /// 点文字气泡里的引用块。
+  final ValueChanged<ChatQuote>? onQuoteTap;
 }

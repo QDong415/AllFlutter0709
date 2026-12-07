@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_item.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_message_interaction.dart';
@@ -13,6 +14,7 @@ class ChatBubbleMenuHelper {
     required this.onUpdate,
     required this.deleteMessage,
     required this.recallMessage,
+    required this.quoteMessage,
     this.stopIfPlaying,
     this.onTip,
   });
@@ -25,6 +27,9 @@ class ChatBubbleMenuHelper {
 
   /// 撤回自己发出的消息。
   final Future<void> Function(MessageItem message) recallMessage;
+
+  /// 把这条已送达消息设为待发送文字的引用。
+  final void Function(MessageItem message) quoteMessage;
 
   /// 若正在播放该语音条则停止。
   final Future<void> Function(String messageId)? stopIfPlaying;
@@ -39,6 +44,7 @@ class ChatBubbleMenuHelper {
   Rect? _menuAnchorRect;
   MessageItem? _menuMessage;
   bool _canRecall = false;
+  bool _canQuote = false;
 
   /// 当前高亮气泡 id；无菜单时为 null。
   String? get selectedMessageId => _selectedMessageId;
@@ -59,6 +65,7 @@ class ChatBubbleMenuHelper {
     _menuAnchorRect = anchorRect;
     _menuMessage = details.item;
     _canRecall = _canRecallMessage(details.item);
+    _canQuote = _canQuoteMessage(details.item);
     onUpdate();
   }
 
@@ -71,6 +78,7 @@ class ChatBubbleMenuHelper {
     _menuAnchorRect = null;
     _menuMessage = null;
     _canRecall = false;
+    _canQuote = false;
     onUpdate();
   }
 
@@ -100,6 +108,16 @@ class ChatBubbleMenuHelper {
     }
   }
 
+  /// 引用当前选中气泡。
+  void quoteSelected() {
+    final message = _menuMessage;
+    hide();
+    if (message == null) {
+      return;
+    }
+    quoteMessage(message);
+  }
+
   /// 撤回当前选中气泡。
   Future<void> recallSelected() async {
     final message = _menuMessage;
@@ -127,6 +145,7 @@ class ChatBubbleMenuHelper {
         onCopy: () {
           unawaited(copySelected());
         },
+        onQuote: _canQuote ? quoteSelected : null,
         onRecall: _canRecall
             ? () {
                 unawaited(recallSelected());
@@ -138,6 +157,13 @@ class ChatBubbleMenuHelper {
         onDismiss: hide,
       ),
     );
+  }
+
+  bool _canQuoteMessage(MessageItem item) {
+    if (item.msgId <= 0 || item.deliveryStatus != MessageDeliveryStatus.sent) {
+      return false;
+    }
+    return ChatQuote.isQuotableSubtype(item.sourceSubtype);
   }
 
   bool _canRecallMessage(MessageItem item) {

@@ -1,5 +1,6 @@
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/core/emoji/qq_emoji_span.dart';
+import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 import 'package:extended_text_field/extended_text_field.dart';
 import 'package:flutter/material.dart';
 
@@ -88,6 +89,8 @@ class ChatInputBar extends StatelessWidget {
     required this.onVoicePointerMove,
     required this.onVoicePointerUp,
     required this.onVoicePointerCancel,
+    this.quote,
+    this.onCancelQuote,
   });
 
   final bool isVoiceMode;
@@ -107,6 +110,12 @@ class ChatInputBar extends StatelessWidget {
   final VoidCallback onVoicePointerUp;
   final VoidCallback onVoicePointerCancel;
 
+  /// 待发送文字要带上的引用。发图片或语音不会清掉它。
+  final ChatQuote? quote;
+
+  /// 关掉输入栏上的引用条。
+  final VoidCallback? onCancelQuote;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -122,85 +131,167 @@ class ChatInputBar extends StatelessWidget {
           ),
         ),
       ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          QInputBarMetrics.horizontalPadding,
-          QInputBarMetrics.verticalPadding,
-          QInputBarMetrics.horizontalPadding,
-          QInputBarMetrics.verticalPadding,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.bottomCenter,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            _SwitchIconButton(
-              asset: context.themedAsset(
-                isVoiceMode ? ChatInputAssets.keyboard : ChatInputAssets.voice,
-                isVoiceMode
-                    ? ChatInputAssets.keyboardDark
-                    : ChatInputAssets.voiceDark,
+            if (quote != null)
+              _QuoteStrip(quote: quote!, onCancel: onCancelQuote),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                QInputBarMetrics.horizontalPadding,
+                QInputBarMetrics.verticalPadding,
+                QInputBarMetrics.horizontalPadding,
+                QInputBarMetrics.verticalPadding,
               ),
-              onTap: onToggleVoiceMode,
-            ),
-            const SizedBox(width: QInputBarMetrics.textViewHorizontalMargin),
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: isVoiceMode
-                    ? _VoiceHoldButton(
-                        key: const ValueKey('voice_button'),
-                        isRecording: isRecording,
-                        willCancelRecording: willCancelRecording,
-                        onPointerDown: onVoicePointerDown,
-                        onPointerMove: onVoicePointerMove,
-                        onPointerUp: onVoicePointerUp,
-                        onPointerCancel: onVoicePointerCancel,
-                      )
-                    : _TextInputField(
-                        key: const ValueKey('text_input'),
-                        controller: controller,
-                        focusNode: focusNode,
-                        readOnly: readOnly,
-                        onSendText: onSendText,
-                        onInputPointerUp: onInputPointerUp,
-                      ),
-              ),
-            ),
-            const SizedBox(width: QInputBarMetrics.textViewHorizontalMargin),
-            _SwitchIconButton(
-              asset: context.themedAsset(
-                isEmojiPanel ? ChatInputAssets.keyboard : ChatInputAssets.emoji,
-                isEmojiPanel
-                    ? ChatInputAssets.keyboardDark
-                    : ChatInputAssets.emojiDark,
-              ),
-              onTap: onToggleEmoji,
-              usePointerDown: true,
-            ),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller,
-              builder: (context, value, _) {
-                final hasText = value.text.trim().isNotEmpty;
-                final Widget action;
-                if (hasText && !isVoiceMode) {
-                  action = _SendTextButton(onTap: onSendText);
-                } else {
-                  action = _SwitchIconButton(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _SwitchIconButton(
                     asset: context.themedAsset(
-                      ChatInputAssets.extend,
-                      ChatInputAssets.extendDark,
+                      isVoiceMode
+                          ? ChatInputAssets.keyboard
+                          : ChatInputAssets.voice,
+                      isVoiceMode
+                          ? ChatInputAssets.keyboardDark
+                          : ChatInputAssets.voiceDark,
                     ),
-                    onTap: onTogglePanel,
+                    onTap: onToggleVoiceMode,
+                  ),
+                  const SizedBox(
+                    width: QInputBarMetrics.textViewHorizontalMargin,
+                  ),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: isVoiceMode
+                          ? _VoiceHoldButton(
+                              key: const ValueKey('voice_button'),
+                              isRecording: isRecording,
+                              willCancelRecording: willCancelRecording,
+                              onPointerDown: onVoicePointerDown,
+                              onPointerMove: onVoicePointerMove,
+                              onPointerUp: onVoicePointerUp,
+                              onPointerCancel: onVoicePointerCancel,
+                            )
+                          : _TextInputField(
+                              key: const ValueKey('text_input'),
+                              controller: controller,
+                              focusNode: focusNode,
+                              readOnly: readOnly,
+                              onSendText: onSendText,
+                              onInputPointerUp: onInputPointerUp,
+                            ),
+                    ),
+                  ),
+                  const SizedBox(
+                    width: QInputBarMetrics.textViewHorizontalMargin,
+                  ),
+                  _SwitchIconButton(
+                    asset: context.themedAsset(
+                      isEmojiPanel
+                          ? ChatInputAssets.keyboard
+                          : ChatInputAssets.emoji,
+                      isEmojiPanel
+                          ? ChatInputAssets.keyboardDark
+                          : ChatInputAssets.emojiDark,
+                    ),
+                    onTap: onToggleEmoji,
                     usePointerDown: true,
-                  );
-                }
-                return SizedBox(
-                  width: QInputBarMetrics.rightActionWidth,
-                  height: QInputBarMetrics.switchButtonSize,
-                  child: Align(alignment: Alignment.centerRight, child: action),
-                );
-              },
+                  ),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) {
+                      final hasText = value.text.trim().isNotEmpty;
+                      final Widget action;
+                      if (hasText && !isVoiceMode) {
+                        action = _SendTextButton(onTap: onSendText);
+                      } else {
+                        action = _SwitchIconButton(
+                          asset: context.themedAsset(
+                            ChatInputAssets.extend,
+                            ChatInputAssets.extendDark,
+                          ),
+                          onTap: onTogglePanel,
+                          usePointerDown: true,
+                        );
+                      }
+                      return SizedBox(
+                        width: QInputBarMetrics.rightActionWidth,
+                        height: QInputBarMetrics.switchButtonSize,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: action,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 输入栏上方的引用条。点关闭之前，下一条文字会带上它。
+class _QuoteStrip extends StatelessWidget {
+  const _QuoteStrip({required this.quote, this.onCancel});
+
+  final ChatQuote quote;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final style = TextStyle(
+      color: palette.secondaryText,
+      fontSize: 13,
+      height: 1.2,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.secondaryText.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: buildQqEmojiInlineSpans(
+                      text: quote.stripLabel,
+                      style: style,
+                    ),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onCancel,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: palette.secondaryText,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -461,6 +552,8 @@ class _TextInputField extends StatelessWidget {
           maxLines: null,
           keyboardType: TextInputType.multiline,
           textInputAction: TextInputAction.send,
+          // 系统键盘的 send 默认会结束编辑并取消焦点；发送后继续保持键盘。
+          onEditingComplete: () {},
           onSubmitted: (_) => onSendText(),
           onTapOutside: (_) {},
           style: TextStyle(

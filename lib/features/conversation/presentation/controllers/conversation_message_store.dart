@@ -177,6 +177,15 @@ class ConversationMessageStore {
     }
   }
 
+  /// 释放指定会话的消息对象；保留 notifier，避免页面退出时监听器失联。
+  void release(String conversationId) {
+    final notifier = _messagesNotifierMap[conversationId];
+    if (notifier == null) {
+      return;
+    }
+    notifier.value = const AsyncValue.loading();
+  }
+
   /// 释放全部会话监听器。
   void dispose() {
     for (final notifier in _messagesNotifierMap.values) {

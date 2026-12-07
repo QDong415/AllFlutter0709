@@ -44,6 +44,8 @@ class ChatSendHelper {
     String peerAvatar = '',
     int peerUserType = 0,
     int peerGender = 0,
+    String extend = '',
+    ValueChanged<String>? onBubbleInserted,
   }) {
     return controller.sendTextMessage(
       conversationId: conversationId,
@@ -52,6 +54,8 @@ class ChatSendHelper {
       peerAvatar: peerAvatar,
       peerUserType: peerUserType,
       peerGender: peerGender,
+      extend: extend,
+      onBubbleInserted: onBubbleInserted,
     );
   }
 

@@ -5,6 +5,7 @@ import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_
 import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_gift_bubble.dart';
 import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_image_bubble.dart';
 import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_message_row.dart';
+import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_quote_block.dart';
 import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_text_bubble.dart';
 import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_topic_bubble.dart';
 import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_video_bubble.dart';
@@ -30,6 +31,21 @@ class ChatListItemWidget extends StatelessWidget {
   final String? speechLoadingMessageId;
   final ValueChanged<TextMessage>? onSpeechTap;
 
+  /// 气泡下方的引用条。已撤回的不能再点。
+  Widget? _quoteOf(TextMessage item) {
+    final quote = item.quote;
+    if (quote == null) {
+      return null;
+    }
+    final onQuoteTap = actions.onQuoteTap;
+    return ChatQuoteBlock(
+      quote: quote,
+      onTap: quote.revoked || onQuoteTap == null
+          ? null
+          : () => onQuoteTap(quote),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return switch (item) {
@@ -50,6 +66,7 @@ class ChatListItemWidget extends StatelessWidget {
           item: textItem,
           isSelected: selectedMessageId == textItem.id,
         ),
+        quote: _quoteOf(textItem),
       ),
       final VoiceMessage voiceItem => ChatMessageRow(
         item: voiceItem,

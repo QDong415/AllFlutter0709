@@ -11,12 +11,14 @@ import 'package:all_flutter0709/core/utils/value_util.dart';
 import 'package:all_flutter0709/core/emoji/qq_emoji_catalog.dart';
 import 'package:all_flutter0709/core/account/user_type.dart';
 import 'package:all_flutter0709/core/push/chat_push_log.dart';
+import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_summary.dart';
 import 'package:all_flutter0709/features/conversation/presentation/conversation_controller.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_ai_speech_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_ai_typing_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_bubble_menu_helper.dart';
+import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_history_load_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_image_preview_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_panel_helper.dart';
 import 'package:all_flutter0709/features/gift/presentation/controllers/gift_send_coordinator.dart';
@@ -84,6 +86,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   late final ChatVoicePlayHelper _voicePlayHelper;
   late final ChatPanelHelper _panelHelper;
   late final ChatBubbleMenuHelper _bubbleMenuHelper;
+  late final ChatHistoryLoadHelper _historyLoadHelper;
 
   /// 在 dispose 里不能依赖 ref，提前拿到 controller 以便可靠清除 active 会话。
   ConversationController? _conversationController;
@@ -121,6 +124,21 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   bool _speechBusy = false;
   final ChatAiSpeechHelper _aiSpeechHelper = const ChatAiSpeechHelper();
   int _peerGender = 0;
+
+  /// 下一条文字要带上的引用。发图片或语音不会清掉。
+  ChatQuote? _pendingQuote;
+
+  /// 正在滚过去的原消息 id。非空时列表会把这条建出来。
+  String? _quoteScrollItemId;
+  final _quoteScrollKey = GlobalKey();
+
+  /// 点引用后正在闪烁整行背景的原消息。
+  String? _flashingMessageId;
+  int _flashRevision = 0;
+
+  /// 点击发送后刚插入、正在播放入场动画的消息。
+  String? _appearingMessageId;
+  bool _showHistoryLoading = false;
 
   VipChatGuard get _vipChatGuard => VipChatGuard(appConfig: AppConfig.instance);
 
@@ -194,9 +212,27 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
           _showSnackBar(text);
         }
       },
+      quoteMessage: _beginQuote,
     );
     _conversationController = ref.read(conversationControllerProvider);
     _conversationController!.addListener(_onConversationChanged);
+    _historyLoadHelper = ChatHistoryLoadHelper(
+      scrollController: _scrollController,
+      hasOlderMessages: () {
+        return _conversationController!.hasOlderMessages(widget.chatId);
+      },
+      loadOlderMessages: (beforeCommit) {
+        return _conversationController!.loadOlderMessages(
+          widget.chatId,
+          beforeCommit: beforeCommit,
+        );
+      },
+      onLoadingChanged: (visible) {
+        if (mounted) {
+          setState(() => _showHistoryLoading = visible);
+        }
+      },
+    )..attach();
     _giftSendSubscription = ref
         .read(giftSendCoordinatorProvider)
         .events
@@ -218,6 +254,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   @override
   void dispose() {
     _giftSendSubscription?.cancel();
+    _historyLoadHelper.dispose();
     unawaited(_voicePlayHelper.dispose());
     unawaited(_voiceRecordHelper.dispose());
     _conversationController
@@ -272,6 +309,129 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   }
 
   /// 气泡点按：图片预览；语音播放下一步挂在 [VoiceMessage] 分支。
+  /// 长按「引用」：记下快照，并回到键盘输入。
+  void _beginQuote(MessageItem item) {
+    final account = ref.read(accountProvider);
+    if (account == null) {
+      return;
+    }
+    final raw = _rawMessageForQuote(msgId: item.msgId, isSender: item.isRight);
+    final quote = raw == null
+        ? null
+        : ChatQuote.fromMessage(
+            message: raw,
+            myUserId: account.userId,
+            myName: account.name,
+          );
+    if (quote == null) {
+      _showSnackBar('无法引用');
+      return;
+    }
+    setState(() {
+      _pendingQuote = quote;
+      _isVoiceMode = false;
+    });
+    _panelHelper.updatePanelType(ChatPanelType.keyboard);
+    _focusNode.requestFocus();
+  }
+
+  /// 点引用块：图片打开画廊，其他类型滚到原气泡。已撤回的不进来。
+  Future<void> _openQuote(ChatQuote quote) async {
+    if (quote.revoked) {
+      return;
+    }
+    final account = ref.read(accountProvider);
+    if (account == null) {
+      return;
+    }
+    final messageList = _currentMessages();
+    final target = ChatQuote.findTarget(
+      quote: quote,
+      messageList: messageList,
+      myUserId: account.userId,
+    );
+    if (target == null) {
+      if (!quote.opensImage) {
+        _showSnackBar('无法定位到原消息');
+      }
+      return;
+    }
+    final itemList = buildChatItems(
+      messageList,
+      myAvatar: account.avatar,
+      peerAvatar: _peerAvatar,
+    );
+    if (target.isImage) {
+      for (final item in itemList) {
+        if (item is ImageMessage && item.id == target.itemId) {
+          _imagePreviewHelper.open(
+            context: context,
+            tappedItem: item,
+            items: itemList,
+          );
+          return;
+        }
+      }
+      return;
+    }
+    if (!itemList.any(
+      (item) => item is MessageItem && item.id == target.itemId,
+    )) {
+      _showSnackBar('无法定位到原消息');
+      return;
+    }
+    setState(() => _quoteScrollItemId = target.itemId);
+    final found = await _scrollHelper.revealItem(targetKey: _quoteScrollKey);
+    if (!mounted) {
+      return;
+    }
+    if (!found) {
+      setState(() => _quoteScrollItemId = null);
+      _showSnackBar('无法定位到原消息');
+      return;
+    }
+    _flashMessageRow(target.itemId);
+  }
+
+  void _flashMessageRow(String messageId) {
+    final revision = _flashRevision + 1;
+    setState(() {
+      _quoteScrollItemId = null;
+      _flashingMessageId = messageId;
+      _flashRevision = revision;
+    });
+    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+      if (!mounted || _flashRevision != revision) {
+        return;
+      }
+      setState(() => _flashingMessageId = null);
+    });
+  }
+
+  ConversationMessage? _rawMessageForQuote({
+    required int msgId,
+    required bool isSender,
+  }) {
+    for (final message in _currentMessages()) {
+      if (message.msgId == msgId &&
+          message.isSender == isSender &&
+          !message.isRecall) {
+        return message;
+      }
+    }
+    return null;
+  }
+
+  List<ConversationMessage> _currentMessages() {
+    final state = ref
+        .read(conversationControllerProvider)
+        .messagesStateOf(widget.chatId);
+    if (state is! AsyncData<List<ConversationMessage>>) {
+      return const <ConversationMessage>[];
+    }
+    return state.value;
+  }
+
   void _handleMessageTap(MessageItem message, List<ChatItem> itemList) {
     _resetInputState();
     switch (message) {
@@ -416,8 +576,10 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     if (account == null) {
       return;
     }
+    final quote = _pendingQuote;
     setState(() {
       _isSubmitting = true;
+      _pendingQuote = null;
     });
 
     try {
@@ -429,10 +591,10 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
         peerAvatar: _peerAvatar,
         peerUserType: _peerUserType,
         peerGender: _peerGender,
+        extend: quote?.mergeIntoExtend('') ?? '',
+        onBubbleInserted: _onTextBubbleInserted,
       );
       _textController.clear();
-      // reverse 列表下新消息已在底部；仅 jump 校正，不做动画。
-      _scrollHelper.forceScrollToBottom(itemCount: _currentItemCountHint());
       _startAiTypingIfNeeded();
       _showVipTip(vipTip);
     } on VipChatLimitException catch (error) {
@@ -448,6 +610,20 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
         });
       }
     }
+  }
+
+  void _onTextBubbleInserted(String messageId) {
+    if (!mounted) {
+      return;
+    }
+    setState(() => _appearingMessageId = messageId);
+    _scrollHelper.animateToBottom();
+    Future<void>.delayed(const Duration(milliseconds: 220), () {
+      if (!mounted || _appearingMessageId != messageId) {
+        return;
+      }
+      setState(() => _appearingMessageId = null);
+    });
   }
 
   Future<void> _sendGift() async {
@@ -908,46 +1084,102 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
             Column(
               children: [
                 Expanded(
-                  child: ChatMessageArea(
-                    messagesListenable: messagesListenable,
-                    myAvatar: myAvatar,
-                    peerAvatar: _peerAvatar,
-                    scrollController: _scrollController,
-                    playingMessageId: _voicePlayHelper.playingMessageId,
-                    selectedMessageId: _bubbleMenuHelper.selectedMessageId,
-                    speechLoadingMessageId: _speechLoadingId,
-                    onSpeechTap: (message) {
-                      _bubbleMenuHelper.hide();
-                      unawaited(_playAiSpeech(message));
-                    },
-                    onRefresh: controller.syncMessagesFromServer,
-                    onRetry: () {
-                      unawaited(controller.syncMessagesFromServer());
-                    },
-                    // 点列表空白处收键盘；气泡、头像和朗读按钮各自处理点击。
-                    onTap: _resetInputState,
-                    onItemsChanged: _scrollHelper.scrollIfNewMessages,
-                    onMessageTap: _handleMessageTap,
-                    onMessageLongPress: (details) {
-                      _panelHelper.hidePanel();
-                      _bubbleMenuHelper.show(details);
-                    },
-                    onAvatarTap: (message) {
-                      // 右侧为自己，左侧为对方；个人主页内再校验登录。
-                      if (message.direction == MessageDirection.right) {
-                        _resetInputState();
-                        final account = ref.read(accountProvider);
-                        openUserDetailPage(
-                          context,
-                          userId: account?.userId ?? widget.chatId,
-                          name: account?.name,
-                          avatar: account?.avatar,
-                          userType: account?.userType,
-                        );
-                        return;
-                      }
-                      _openPeerProfile();
-                    },
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: NotificationListener<ScrollEndNotification>(
+                          onNotification: (notification) {
+                            _historyLoadHelper.onScrollEnd();
+                            return false;
+                          },
+                          child: Listener(
+                            behavior: HitTestBehavior.translucent,
+                            onPointerDown: (_) {
+                              _historyLoadHelper.onPointerDown();
+                            },
+                            onPointerUp: (_) {
+                              _historyLoadHelper.onPointerUp();
+                            },
+                            onPointerCancel: (_) {
+                              _historyLoadHelper.onPointerCancel();
+                            },
+                            child: ChatMessageArea(
+                              messagesListenable: messagesListenable,
+                              myAvatar: myAvatar,
+                              peerAvatar: _peerAvatar,
+                              scrollController: _scrollController,
+                              playingMessageId:
+                                  _voicePlayHelper.playingMessageId,
+                              selectedMessageId:
+                                  _bubbleMenuHelper.selectedMessageId,
+                              speechLoadingMessageId: _speechLoadingId,
+                              onSpeechTap: (message) {
+                                _bubbleMenuHelper.hide();
+                                unawaited(_playAiSpeech(message));
+                              },
+                              onRefresh: controller.syncMessagesFromServer,
+                              onRetry: () {
+                                unawaited(controller.syncMessagesFromServer());
+                              },
+                              // 点列表空白处收键盘；气泡、头像和朗读按钮各自处理点击。
+                              onTap: _resetInputState,
+                              onItemsChanged: _scrollHelper.scrollIfNewMessages,
+                              onMessageTap: _handleMessageTap,
+                              onQuoteTap: (quote) {
+                                unawaited(_openQuote(quote));
+                              },
+                              quoteScrollItemId: _quoteScrollItemId,
+                              quoteScrollKey: _quoteScrollKey,
+                              appearingMessageId: _appearingMessageId,
+                              flashingMessageId: _flashingMessageId,
+                              flashRevision: _flashRevision,
+                              onMessageLongPress: (details) {
+                                _bubbleMenuHelper.show(details);
+                              },
+                              onAvatarTap: (message) {
+                                // 右侧为自己，左侧为对方；个人主页内再校验登录。
+                                if (message.direction ==
+                                    MessageDirection.right) {
+                                  _resetInputState();
+                                  final account = ref.read(accountProvider);
+                                  openUserDetailPage(
+                                    context,
+                                    userId: account?.userId ?? widget.chatId,
+                                    name: account?.name,
+                                    avatar: account?.avatar,
+                                    userType: account?.userType,
+                                  );
+                                  return;
+                                }
+                                _openPeerProfile();
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_showHistoryLoading)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: IgnorePointer(
+                            child: ColoredBox(
+                              color: context.palette.chatBackground,
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 14),
+                                child: Center(
+                                  child: SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 ChatInputBar(
@@ -972,6 +1204,10 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                   onVoicePointerMove: _voiceRecordHelper.handlePointerMove,
                   onVoicePointerUp: _voiceRecordHelper.handlePointerUp,
                   onVoicePointerCancel: _voiceRecordHelper.handlePointerCancel,
+                  quote: _pendingQuote,
+                  onCancelQuote: () {
+                    setState(() => _pendingQuote = null);
+                  },
                 ),
                 ChatBottomPanelHost(
                   controller: _panelHelper.controller,

@@ -1,3 +1,5 @@
+import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
+
 /// 聊天列表展示项：时间 tips 或一条消息。
 sealed class ChatItem {
   const ChatItem();
@@ -43,6 +45,7 @@ sealed class MessageItem extends ChatItem {
     required this.createTimeSeconds,
     this.deliveryStatus = MessageDeliveryStatus.sent,
     this.uploadProgress = 0,
+    this.sourceSubtype = 0,
   });
 
   /// 展示层稳定 id：优先 [clientMessageId]，否则 `msg_{msgId}`。
@@ -61,6 +64,9 @@ sealed class MessageItem extends ChatItem {
   final int createTimeSeconds;
   final MessageDeliveryStatus deliveryStatus;
   final int uploadProgress;
+
+  /// 原始 subtype。通话也会画成文字气泡，引用菜单要靠它排除。
+  final int sourceSubtype;
 
   /// 是否为右侧己方气泡。
   bool get isRight => direction == MessageDirection.right;
@@ -82,14 +88,19 @@ final class TextMessage extends MessageItem {
     required super.avatarUrl,
     required super.createTimeSeconds,
     super.deliveryStatus,
+    super.sourceSubtype,
     required this.text,
     this.canSpeak = false,
+    this.quote,
   });
 
   final String text;
 
   /// 气泡右侧显示朗读喇叭。只给带 tts 标记的新 AI 文字。
   final bool canSpeak;
+
+  /// 这条文字引用的消息。没有或解析失败时为 null。
+  final ChatQuote? quote;
 }
 
 /// 语音条气泡。
@@ -103,6 +114,7 @@ final class VoiceMessage extends MessageItem {
     required super.createTimeSeconds,
     super.deliveryStatus,
     super.uploadProgress,
+    super.sourceSubtype,
     required this.seconds,
     this.audioPath,
     this.audioUrl,
@@ -132,6 +144,7 @@ final class GiftMessage extends MessageItem {
     required super.avatarUrl,
     required super.createTimeSeconds,
     super.deliveryStatus,
+    super.sourceSubtype,
     required this.title,
     required this.pictureUrl,
     required this.count,
@@ -153,6 +166,7 @@ final class ImageMessage extends MessageItem {
     required super.createTimeSeconds,
     super.deliveryStatus,
     super.uploadProgress,
+    super.sourceSubtype,
     this.imageUrl,
     this.imagePath,
     this.liveVideoUrl,
@@ -202,6 +216,7 @@ final class VideoMessage extends MessageItem {
     required super.createTimeSeconds,
     super.deliveryStatus,
     super.uploadProgress,
+    super.sourceSubtype,
     this.coverUrl,
     this.coverPath,
     this.videoUrl,
@@ -230,6 +245,7 @@ final class TopicMessage extends MessageItem {
     required super.avatarUrl,
     required super.createTimeSeconds,
     super.deliveryStatus,
+    super.sourceSubtype,
     required this.tid,
     required this.content,
     required this.pictureUrl,

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:all_flutter0709/core/account/user_type.dart';
 import 'package:all_flutter0709/core/utils/value_util.dart';
+import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 
 enum ConversationMessageType {
   text(1),
@@ -55,7 +56,7 @@ enum ConversationMessageStatus {
 }
 
 class ConversationMessage {
-  const ConversationMessage({
+  ConversationMessage({
     this.localId,
     required this.msgId,
     required this.clientMessageId,
@@ -101,6 +102,11 @@ class ConversationMessage {
   /// 对方账号类型：0 真人 / 1 AI。
   final int otherUserType;
 
+  Map<String, dynamic>? _extendMapCache;
+  var _extendMapReady = false;
+  ChatQuote? _quoteCache;
+  var _quoteReady = false;
+
   /// 对方是否为 AI 账号。
   bool get isAi => UserType.isAi(otherUserType);
 
@@ -140,6 +146,19 @@ class ConversationMessage {
 
   /// 是否为聊天视频。
   bool get isVideo => messageType == ConversationMessageType.video;
+
+  /// 文字消息上的引用。同一条消息只解析一次 extend。
+  ChatQuote? get quote {
+    if (_quoteReady) {
+      return _quoteCache;
+    }
+    _quoteReady = true;
+    if (messageType != ConversationMessageType.text) {
+      return null;
+    }
+    _quoteCache = ChatQuote.fromExtendMap(_extendJsonMap());
+    return _quoteCache;
+  }
 
   /// 新的 AI 文字回复可以点喇叭朗读。旧消息 extend 里没有 tts。
   bool get canSpeak {
@@ -434,19 +453,24 @@ class ConversationMessage {
   }
 
   Map<String, dynamic>? _extendJsonMap() {
+    if (_extendMapReady) {
+      return _extendMapCache;
+    }
+    _extendMapReady = true;
     if (extend.trim().isEmpty) {
       return null;
     }
     try {
       final json = jsonDecode(extend);
       if (json is Map<String, dynamic>) {
-        return json;
-      }
-      if (json is Map) {
-        return json.map((key, value) => MapEntry(key.toString(), value));
+        _extendMapCache = json;
+      } else if (json is Map) {
+        _extendMapCache = json.map(
+          (key, value) => MapEntry(key.toString(), value),
+        );
       }
     } catch (_) {}
-    return null;
+    return _extendMapCache;
   }
 
   int? _readExtendInt(String key) {
@@ -459,22 +483,17 @@ class ConversationMessage {
   }
 
   Map<String, int> get imageSize {
-    if (!isImage || extend.trim().isEmpty) {
+    if (!isImage) {
       return const {'width': 1080, 'height': 1439};
     }
-
-    try {
-      final json = jsonDecode(extend);
-      if (json is! Map) {
-        return const {'width': 1080, 'height': 1439};
-      }
-      return {
-        'width': _readInt(json['width'], fallback: 1080),
-        'height': _readInt(json['height'], fallback: 1439),
-      };
-    } catch (_) {
+    final json = _extendJsonMap();
+    if (json == null) {
       return const {'width': 1080, 'height': 1439};
     }
+    return {
+      'width': _readInt(json['width'], fallback: 1080),
+      'height': _readInt(json['height'], fallback: 1439),
+    };
   }
 
   String get previewText {

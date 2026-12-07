@@ -1,8 +1,13 @@
+import 'dart:math' as math;
+
+import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_item.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_message_interaction.dart';
 import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_list_item_widget.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 聊天气泡消息列表：加载 / 错误 / 空态 / 消息列表。
@@ -22,6 +27,11 @@ class ChatMessageListView extends StatelessWidget {
     this.selectedMessageId,
     this.speechLoadingMessageId,
     this.onSpeechTap,
+    this.quoteScrollItemId,
+    this.quoteScrollKey,
+    this.appearingMessageId,
+    this.flashingMessageId,
+    this.flashRevision = 0,
   });
 
   final AsyncValue<List<ConversationMessage>> state;
@@ -34,6 +44,19 @@ class ChatMessageListView extends StatelessWidget {
   final String? selectedMessageId;
   final String? speechLoadingMessageId;
   final ValueChanged<TextMessage>? onSpeechTap;
+
+  /// 正在滚动定位的消息 id。非空时放大缓存，让目标气泡先被建出来。
+  final String? quoteScrollItemId;
+
+  /// 定位目标上的 key，供 [Scrollable.ensureVisible] 使用。
+  final Key? quoteScrollKey;
+
+  /// 刚插入、需要播放入场动画的消息 id。
+  final String? appearingMessageId;
+
+  /// 点引用后需要闪烁整行背景的消息 id。
+  final String? flashingMessageId;
+  final int flashRevision;
 
   @override
   Widget build(BuildContext context) {
@@ -79,17 +102,15 @@ class ChatMessageListView extends StatelessWidget {
           shrinkWrap: shouldShrinkWrap,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
+          scrollCacheExtent: quoteScrollItemId == null
+              ? null
+              : const ScrollCacheExtent.pixels(10000000),
           itemCount: items.length,
           itemBuilder: (context, index) {
             // reverse 下列表 index 0 在底部，对应时间正序的最后一条。
             final item = items[items.length - 1 - index];
-            return ChatListItemWidget(
-              key: switch (item) {
-                TimeItem() => ValueKey('time_$index'),
-                RecallItem(:final id) => ValueKey('recall_$id'),
-                TipsItem(:final id) => ValueKey('tips_$id'),
-                MessageItem(:final id) => ValueKey('msg_$id'),
-              },
+            final child = ChatListItemWidget(
+              key: _itemKey(item, index),
               item: item,
               actions: actions,
               playingMessageId: playingMessageId,
@@ -97,13 +118,106 @@ class ChatMessageListView extends StatelessWidget {
               speechLoadingMessageId: speechLoadingMessageId,
               onSpeechTap: onSpeechTap,
             );
+            if (item is! MessageItem) {
+              return child;
+            }
+            Widget result = child;
+            if (item.id == flashingMessageId) {
+              result = _MessageRowFlash(
+                key: ValueKey('flash_${item.id}_$flashRevision'),
+                child: result,
+              );
+            }
+            if (item.id == appearingMessageId) {
+              result = _MessageEntrance(
+                key: ValueKey('entrance_${item.id}'),
+                child: result,
+              );
+            }
+            return result;
           },
+        );
+        final messageListWithScrollbar = CupertinoScrollbar(
+          controller: scrollController,
+          child: messageList,
         );
 
         if (!shouldShrinkWrap) {
-          return messageList;
+          return messageListWithScrollbar;
         }
-        return Align(alignment: Alignment.topCenter, child: messageList);
+        return Align(
+          alignment: Alignment.topCenter,
+          child: messageListWithScrollbar,
+        );
+      },
+    );
+  }
+
+  Key _itemKey(ChatItem item, int index) {
+    return switch (item) {
+      TimeItem() => ValueKey('time_$index'),
+      RecallItem(:final id) => ValueKey('recall_$id'),
+      TipsItem(:final id) => ValueKey('tips_$id'),
+      MessageItem(:final id) =>
+        quoteScrollItemId == id && quoteScrollKey != null
+            ? quoteScrollKey!
+            : ValueKey('msg_$id'),
+    };
+  }
+}
+
+/// 仿微信：定位到引用原文后，整行 Cell 背景亮起再淡出。
+class _MessageRowFlash extends StatelessWidget {
+  const _MessageRowFlash({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final highlight = context.palette.secondaryText.withValues(alpha: 0.18);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 1120),
+      curve: Curves.easeInOut,
+      child: child,
+      builder: (context, value, child) {
+        final strength = math.sin(math.pi * value);
+        return ColoredBox(
+          color: Color.lerp(Colors.transparent, highlight, strength)!,
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+/// 新消息从输入栏方向轻微上移、淡入并展开，避免气泡瞬间闪现。
+class _MessageEntrance extends StatelessWidget {
+  const _MessageEntrance({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, value, child) {
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            heightFactor: value,
+            child: Opacity(
+              opacity: value,
+              child: Transform.translate(
+                offset: Offset(0, 10 * (1 - value)),
+                child: child,
+              ),
+            ),
+          ),
+        );
       },
     );
   }

@@ -43,6 +43,8 @@ class ChatMessageDeliveryService {
   int _clientMessageSeq = 0;
 
   /// 创建并保存待发送文本消息。
+  ///
+  /// [extend] 带上引用快照。图片、语音等消息不要走这里。
   Future<ConversationMessage> createPendingTextMessage({
     required AccountModel account,
     required String conversationId,
@@ -50,6 +52,7 @@ class ChatMessageDeliveryService {
     String peerName = '',
     String peerAvatar = '',
     int peerUserType = 0,
+    String extend = '',
   }) async {
     final message = ConversationMessage(
       msgId: 0,
@@ -64,7 +67,7 @@ class ChatMessageDeliveryService {
       type: _chatTypeSingle,
       messageType: ConversationMessageType.text,
       filename: '',
-      extend: '',
+      extend: extend,
       isSender: true,
       isRead: true,
       otherUserType: peerUserType,

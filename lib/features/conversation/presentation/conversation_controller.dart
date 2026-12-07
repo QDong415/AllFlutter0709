@@ -48,6 +48,9 @@ class ConversationController extends ChangeNotifier {
   int _totalUnreadCount = 0;
   int _remindUnreadCount = 0;
   String? _activeConversationId;
+  final Map<String, bool> _hasOlderMessageMap = <String, bool>{};
+  final Map<String, int> _conversationGenerationMap = <String, int>{};
+  final Map<String, Object> _olderLoadTokenMap = <String, Object>{};
 
   /// 聊天未读 + 赞/评论/粉丝/@我 未读。
   int get totalUnreadCount => _totalUnreadCount + _remindUnreadCount;
@@ -140,7 +143,18 @@ class ConversationController extends ChangeNotifier {
     await refreshMessages(conversationId);
   }
 
+  /// 当前会话是否还有未载入内存的更早消息。
+  bool hasOlderMessages(String conversationId) {
+    return _hasOlderMessageMap[conversationId] ?? true;
+  }
+
+  /// 当前会话是否正在读取历史页。
+  bool isLoadingOlderMessages(String conversationId) {
+    return _olderLoadTokenMap.containsKey(conversationId);
+  }
+
   Future<void> refreshMessages(String conversationId) async {
+    final requestGeneration = _conversationGenerationMap[conversationId] ?? 0;
     final account = _ref.read(accountProvider);
     if (account == null) {
       _messageStore.setState(
@@ -160,13 +174,37 @@ class ConversationController extends ChangeNotifier {
     }
     try {
       final repository = _ref.read(conversationRepositoryProvider);
-      final messages = await repository.getMessages(
+      final page = await repository.getMessagePage(
         account.userId,
         conversationId,
       );
-      final withImages = await ChatImageFileStore.withCurrentFiles(messages);
-      final withVideos = await ChatVideoFileStore.withCurrentFiles(withImages);
-      _messageStore.setState(conversationId, AsyncValue.data(withVideos));
+      final imageMessageList = await ChatImageFileStore.withCurrentFiles(
+        page.messageList,
+      );
+      final videoMessageList = await ChatVideoFileStore.withCurrentFiles(
+        imageMessageList,
+      );
+      if ((_conversationGenerationMap[conversationId] ?? 0) !=
+          requestGeneration) {
+        return;
+      }
+      // 查询期间可能刚好加载完一页历史；提交前必须重新读当前状态，
+      // 不能用查询前的 previousState，否则会把新加载的历史页覆盖掉。
+      final latestState = messagesStateOf(conversationId);
+      final currentMessageList =
+          latestState is AsyncData<List<ConversationMessage>>
+          ? latestState.value
+          : const <ConversationMessage>[];
+      final mergedMessageList = currentMessageList.isEmpty
+          ? videoMessageList
+          : _mergeMessages(currentMessageList, videoMessageList);
+      if (currentMessageList.isEmpty) {
+        _hasOlderMessageMap[conversationId] = page.hasOlder;
+      }
+      _messageStore.setState(
+        conversationId,
+        AsyncValue.data(mergedMessageList),
+      );
     } catch (error, stackTrace) {
       if (!hasPreviousData) {
         _messageStore.setState(
@@ -179,19 +217,107 @@ class ConversationController extends ChangeNotifier {
     }
   }
 
+  /// 读取一页更早消息。数据库可先完成，但会等待 [beforeCommit] 后才更新界面。
+  Future<void> loadOlderMessages(
+    String conversationId, {
+    Future<void>? beforeCommit,
+  }) async {
+    if (!hasOlderMessages(conversationId)) {
+      return;
+    }
+    if (_olderLoadTokenMap.containsKey(conversationId)) {
+      return;
+    }
+    final loadToken = Object();
+    _olderLoadTokenMap[conversationId] = loadToken;
+    final requestGeneration = _conversationGenerationMap[conversationId] ?? 0;
+    try {
+      final account = _ref.read(accountProvider);
+      final currentState = messagesStateOf(conversationId);
+      if (account == null ||
+          currentState is! AsyncData<List<ConversationMessage>> ||
+          currentState.value.isEmpty) {
+        return;
+      }
+      final oldestMessage = currentState.value.first;
+      final oldestLocalId = oldestMessage.localId;
+      if (oldestLocalId == null) {
+        _hasOlderMessageMap[conversationId] = false;
+        return;
+      }
+      final repository = _ref.read(conversationRepositoryProvider);
+      final page = await repository.getMessagePage(
+        account.userId,
+        conversationId,
+        beforeCreateTime: oldestMessage.createTimeSeconds,
+        beforeLocalId: oldestLocalId,
+      );
+      if (beforeCommit != null) {
+        await beforeCommit;
+      }
+      if ((_conversationGenerationMap[conversationId] ?? 0) !=
+          requestGeneration) {
+        return;
+      }
+      final latestState = messagesStateOf(conversationId);
+      if (latestState is! AsyncData<List<ConversationMessage>>) {
+        return;
+      }
+      final imageMessageList = await ChatImageFileStore.withCurrentFiles(
+        page.messageList,
+      );
+      final videoMessageList = await ChatVideoFileStore.withCurrentFiles(
+        imageMessageList,
+      );
+      if ((_conversationGenerationMap[conversationId] ?? 0) !=
+          requestGeneration) {
+        return;
+      }
+      final mergedMessageList = _mergeMessages(
+        videoMessageList,
+        latestState.value,
+      );
+      _messageStore.setState(
+        conversationId,
+        AsyncValue.data(mergedMessageList),
+      );
+      _hasOlderMessageMap[conversationId] = page.hasOlder;
+    } catch (error, stackTrace) {
+      ChatPushLog.d('加载更早消息失败: $error');
+      ChatPushLog.d('$stackTrace');
+    } finally {
+      if (identical(_olderLoadTokenMap[conversationId], loadToken)) {
+        _olderLoadTokenMap.remove(conversationId);
+      }
+    }
+  }
+
   Future<void> openConversation(String conversationId) async {
+    final requestGeneration = _conversationGenerationMap[conversationId] ?? 0;
     _activeConversationId = conversationId;
     ChatPushLog.d('openConversation: $conversationId');
     await ensureMessagesLoaded(conversationId);
+    if ((_conversationGenerationMap[conversationId] ?? 0) !=
+        requestGeneration) {
+      return;
+    }
     final account = _ref.read(accountProvider);
     if (account != null) {
       final repository = _ref.read(conversationRepositoryProvider);
-      final messages = await repository.getMessages(
-        account.userId,
-        conversationId,
-      );
-      await repository.ensureLocalVoiceFiles(account.userId, messages);
+      final state = messagesStateOf(conversationId);
+      final messageList = state is AsyncData<List<ConversationMessage>>
+          ? state.value
+          : const <ConversationMessage>[];
+      await repository.ensureLocalVoiceFiles(account.userId, messageList);
+      if ((_conversationGenerationMap[conversationId] ?? 0) !=
+          requestGeneration) {
+        return;
+      }
       await refreshMessages(conversationId);
+    }
+    if ((_conversationGenerationMap[conversationId] ?? 0) !=
+        requestGeneration) {
+      return;
     }
     await markConversationRead(conversationId);
   }
@@ -201,6 +327,11 @@ class ConversationController extends ChangeNotifier {
       _activeConversationId = null;
       ChatPushLog.d('closeConversation: $conversationId（已清除 active）');
     }
+    _messageStore.release(conversationId);
+    _hasOlderMessageMap.remove(conversationId);
+    _conversationGenerationMap[conversationId] =
+        (_conversationGenerationMap[conversationId] ?? 0) + 1;
+    _olderLoadTokenMap.remove(conversationId);
   }
 
   Future<void> markConversationRead(String conversationId) async {
@@ -210,7 +341,6 @@ class ConversationController extends ChangeNotifier {
     }
     final repository = _ref.read(conversationRepositoryProvider);
     await repository.markConversationRead(account.userId, conversationId);
-    await refreshMessages(conversationId);
     await refreshConversations();
   }
 
@@ -304,6 +434,8 @@ class ConversationController extends ChangeNotifier {
         uploadProgress: 0,
       ),
     );
+    // 重新读库，带上被改成「引用内容已撤回」的那些文字消息。
+    await refreshMessages(conversationId);
     await refreshConversations();
   }
 
@@ -378,6 +510,8 @@ class ConversationController extends ChangeNotifier {
     String peerAvatar = '',
     int peerUserType = 0,
     int peerGender = 0,
+    String extend = '',
+    ValueChanged<String>? onBubbleInserted,
   }) async {
     final account = _ref.read(accountProvider);
     if (account == null) {
@@ -391,6 +525,8 @@ class ConversationController extends ChangeNotifier {
       peerAvatar: peerAvatar,
       peerUserType: peerUserType,
       peerGender: peerGender,
+      extend: extend,
+      onBubbleInserted: onBubbleInserted,
     );
   }
 
@@ -614,6 +750,9 @@ class ConversationController extends ChangeNotifier {
     if (account == null) {
       conversationsState = const AsyncValue.data(<ConversationSummary>[]);
       _messageStore.clearAll();
+      _hasOlderMessageMap.clear();
+      _conversationGenerationMap.clear();
+      _olderLoadTokenMap.clear();
       _totalUnreadCount = 0;
       _activeConversationId = null;
       notifyListeners();
@@ -621,5 +760,39 @@ class ConversationController extends ChangeNotifier {
     }
     await refreshConversations();
     await syncMessagesFromServer();
+  }
+
+  List<ConversationMessage> _mergeMessages(
+    List<ConversationMessage> firstMessageList,
+    List<ConversationMessage> secondMessageList,
+  ) {
+    final messageMap = <String, ConversationMessage>{};
+    for (final message in firstMessageList) {
+      messageMap[_messageIdentity(message)] = message;
+    }
+    for (final message in secondMessageList) {
+      messageMap[_messageIdentity(message)] = message;
+    }
+    final messageList = messageMap.values.toList(growable: false);
+    messageList.sort((left, right) {
+      final timeResult = left.createTimeSeconds.compareTo(
+        right.createTimeSeconds,
+      );
+      if (timeResult != 0) {
+        return timeResult;
+      }
+      return (left.localId ?? 0).compareTo(right.localId ?? 0);
+    });
+    return messageList;
+  }
+
+  String _messageIdentity(ConversationMessage message) {
+    if (message.clientMessageId > 0) {
+      return 'client_${message.isSender}_${message.clientMessageId}';
+    }
+    if (message.msgId != 0) {
+      return 'server_${message.isSender}_${message.msgId}';
+    }
+    return 'local_${message.localId}';
   }
 }

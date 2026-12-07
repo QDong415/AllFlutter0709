@@ -38,6 +38,8 @@ class ChatSendCoordinator {
     String peerAvatar = '',
     int peerUserType = 0,
     int peerGender = 0,
+    String extend = '',
+    ValueChanged<String>? onBubbleInserted,
   }) async {
     final message = await _repository.createPendingTextMessage(
       account: account,
@@ -46,8 +48,10 @@ class ChatSendCoordinator {
       peerName: peerName,
       peerAvatar: peerAvatar,
       peerUserType: peerUserType,
+      extend: extend,
     );
     _messageStore.append(conversationId, message);
+    onBubbleInserted?.call(message.itemId);
     await _refreshConversations();
 
     try {

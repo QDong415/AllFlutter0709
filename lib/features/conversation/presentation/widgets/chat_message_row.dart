@@ -14,6 +14,7 @@ class ChatMessageRow extends StatelessWidget {
     required this.bubble,
     this.actions = ChatMessageActions.empty,
     this.speechTrailing,
+    this.quote,
   });
 
   final MessageItem item;
@@ -22,6 +23,9 @@ class ChatMessageRow extends StatelessWidget {
 
   /// 左侧文字气泡右边的朗读喇叭。
   final Widget? speechTrailing;
+
+  /// 贴在气泡下面的引用条。长按菜单仍只认气泡。
+  final Widget? quote;
 
   bool get _isRight => item.isRight;
 
@@ -62,7 +66,13 @@ class ChatMessageRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Flexible(child: bubbleChild),
+                    Flexible(
+                      child: _BubbleWithQuote(
+                        alignEnd: true,
+                        bubble: bubbleChild,
+                        quote: quote,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -87,16 +97,20 @@ class ChatMessageRow extends StatelessWidget {
             Flexible(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Flexible(child: bubbleChild),
-                    if (speechTrailing != null) ...[
-                      const SizedBox(width: 6),
-                      speechTrailing!,
+                child: _BubbleWithQuote(
+                  alignEnd: false,
+                  bubble: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Flexible(child: bubbleChild),
+                      if (speechTrailing != null) ...[
+                        const SizedBox(width: 6),
+                        speechTrailing!,
+                      ],
                     ],
-                  ],
+                  ),
+                  quote: quote,
                 ),
               ),
             ),
@@ -108,6 +122,38 @@ class ChatMessageRow extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// 气泡在上，引用条贴在下面，左右和气泡对齐。
+class _BubbleWithQuote extends StatelessWidget {
+  const _BubbleWithQuote({
+    required this.alignEnd,
+    required this.bubble,
+    this.quote,
+  });
+
+  final bool alignEnd;
+  final Widget bubble;
+  final Widget? quote;
+
+  @override
+  Widget build(BuildContext context) {
+    final quoteWidget = quote;
+    if (quoteWidget == null) {
+      return bubble;
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: alignEnd
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        bubble,
+        const SizedBox(height: 4),
+        quoteWidget,
+      ],
     );
   }
 }

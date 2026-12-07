@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:all_flutter0709/core/utils/value_util.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_video_file_store.dart';
+import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_item.dart';
 import 'package:intl/intl.dart';
@@ -71,6 +72,7 @@ ChatItem _mapMessage(
         createTimeSeconds: message.createTimeSeconds,
         deliveryStatus: deliveryStatus,
         uploadProgress: message.uploadProgress,
+        sourceSubtype: message.messageType.subtype,
         imageUrl: message.imageUrl,
         imagePath: hasLocalFile ? localPath : null,
         liveVideoUrl: message.liveVideoUrl,
@@ -96,6 +98,7 @@ ChatItem _mapMessage(
         createTimeSeconds: message.createTimeSeconds,
         deliveryStatus: deliveryStatus,
         uploadProgress: message.uploadProgress,
+        sourceSubtype: message.messageType.subtype,
         coverUrl: message.videoCoverUrl,
         coverPath: ChatVideoFileStore.existingPath(message.videoCover),
         videoUrl: message.videoUrl,
@@ -113,6 +116,7 @@ ChatItem _mapMessage(
         avatarUrl: avatarUrl,
         createTimeSeconds: message.createTimeSeconds,
         deliveryStatus: deliveryStatus,
+        sourceSubtype: message.messageType.subtype,
         title: message.giftTitle.isEmpty ? '礼物' : message.giftTitle,
         pictureUrl: giftPictureUrl(message.giftPicture),
         count: message.giftCount,
@@ -126,6 +130,7 @@ ChatItem _mapMessage(
         avatarUrl: avatarUrl,
         createTimeSeconds: message.createTimeSeconds,
         deliveryStatus: deliveryStatus,
+        sourceSubtype: message.messageType.subtype,
         tid: message.topicTid,
         content: message.topicContent,
         pictureUrl:
@@ -153,6 +158,7 @@ ChatItem _mapMessage(
         createTimeSeconds: message.createTimeSeconds,
         deliveryStatus: deliveryStatus,
         uploadProgress: message.uploadProgress,
+        sourceSubtype: message.messageType.subtype,
         seconds: message.voiceSeconds,
         audioPath: message.localFilePath.isEmpty ? null : message.localFilePath,
         audioUrl: message.localFilePath.isEmpty ? message.voiceUrl : null,
@@ -165,6 +171,7 @@ ChatItem _mapMessage(
         avatarUrl: avatarUrl,
         deliveryStatus: deliveryStatus,
         text: '[语音通话] ${message.content}',
+        sourceSubtype: message.messageType.subtype,
       );
     case ConversationMessageType.callVideo:
       return _textMessage(
@@ -173,6 +180,7 @@ ChatItem _mapMessage(
         avatarUrl: avatarUrl,
         deliveryStatus: deliveryStatus,
         text: '[视频通话] ${message.content}',
+        sourceSubtype: message.messageType.subtype,
       );
     case ConversationMessageType.text:
       return _textMessage(
@@ -181,6 +189,8 @@ ChatItem _mapMessage(
         avatarUrl: avatarUrl,
         deliveryStatus: deliveryStatus,
         text: message.content,
+        sourceSubtype: message.messageType.subtype,
+        quote: message.quote,
       );
   }
 }
@@ -191,6 +201,8 @@ TextMessage _textMessage({
   required String avatarUrl,
   required MessageDeliveryStatus deliveryStatus,
   required String text,
+  int sourceSubtype = 0,
+  ChatQuote? quote,
 }) {
   return TextMessage(
     id: message.itemId,
@@ -200,7 +212,9 @@ TextMessage _textMessage({
     avatarUrl: avatarUrl,
     createTimeSeconds: message.createTimeSeconds,
     deliveryStatus: deliveryStatus,
+    sourceSubtype: sourceSubtype,
     text: text,
     canSpeak: message.canSpeak && direction == MessageDirection.left,
+    quote: quote,
   );
 }

@@ -1,6 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-/// 气泡长按菜单：贴着气泡显示「复制」「撤回」「删除」。
+/// 气泡长按菜单：贴着气泡显示「复制」「引用」「撤回」「删除」。
 class ChatBubbleActionMenu extends StatelessWidget {
   const ChatBubbleActionMenu({
     super.key,
@@ -8,6 +10,7 @@ class ChatBubbleActionMenu extends StatelessWidget {
     required this.onCopy,
     required this.onDelete,
     required this.onDismiss,
+    this.onQuote,
     this.onRecall,
   });
 
@@ -16,6 +19,9 @@ class ChatBubbleActionMenu extends StatelessWidget {
   final VoidCallback onCopy;
   final VoidCallback onDelete;
   final VoidCallback onDismiss;
+
+  /// 已送达、且类型允许引用时传入。
+  final VoidCallback? onQuote;
 
   /// 仅自己发出、且还在撤回时限内的消息会传入。
   final VoidCallback? onRecall;
@@ -26,13 +32,25 @@ class ChatBubbleActionMenu extends StatelessWidget {
   static const double _gap = 6;
   static const Color _background = Color(0xE64C4C4C);
 
-  double get _menuWidth => onRecall == null ? _itemWidth * 2 : _itemWidth * 3;
+  int get _actionCount {
+    var count = 2;
+    if (onQuote != null) {
+      count++;
+    }
+    if (onRecall != null) {
+      count++;
+    }
+    return count;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final menuWidth = _menuWidth;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final menuWidth = math.min(
+          _itemWidth * _actionCount,
+          math.max(120.0, constraints.maxWidth - 16),
+        );
         final showAbove = anchorRect.top >= _menuHeight + _arrowSize + _gap + 8;
         final menuTop = showAbove
             ? anchorRect.top - _gap - _arrowSize - _menuHeight
@@ -65,6 +83,7 @@ class ChatBubbleActionMenu extends StatelessWidget {
                   _MenuBar(
                     onCopy: onCopy,
                     onDelete: onDelete,
+                    onQuote: onQuote,
                     onRecall: onRecall,
                   ),
                   if (showAbove)
@@ -80,10 +99,16 @@ class ChatBubbleActionMenu extends StatelessWidget {
 }
 
 class _MenuBar extends StatelessWidget {
-  const _MenuBar({required this.onCopy, required this.onDelete, this.onRecall});
+  const _MenuBar({
+    required this.onCopy,
+    required this.onDelete,
+    this.onQuote,
+    this.onRecall,
+  });
 
   final VoidCallback onCopy;
   final VoidCallback onDelete;
+  final VoidCallback? onQuote;
   final VoidCallback? onRecall;
 
   @override
@@ -99,6 +124,10 @@ class _MenuBar extends StatelessWidget {
           children: [
             _MenuItem(label: '复制', onTap: onCopy),
             const _MenuDivider(),
+            if (onQuote != null) ...[
+              _MenuItem(label: '引用', onTap: onQuote!),
+              const _MenuDivider(),
+            ],
             if (onRecall != null) ...[
               _MenuItem(label: '撤回', onTap: onRecall!),
               const _MenuDivider(),

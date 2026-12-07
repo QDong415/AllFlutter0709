@@ -10,6 +10,7 @@ import 'package:all_flutter0709/features/conversation/data/chat_local_data_sourc
 import 'package:all_flutter0709/features/conversation/data/chat_message_sync_service.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_message_sender.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_voice_service.dart';
+import 'package:all_flutter0709/features/conversation/data/models/chat_message_page.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_summary.dart';
 import 'package:flutter/material.dart';
@@ -61,11 +62,19 @@ class ConversationRepository {
     return _localDataSource.getConversationList(userId);
   }
 
-  Future<List<ConversationMessage>> getMessages(
+  /// 读取最新一页或指定游标之前的一页本地消息。
+  Future<ChatMessagePage> getMessagePage(
     String userId,
-    String conversationId,
-  ) {
-    return _localDataSource.getMessages(userId, conversationId);
+    String conversationId, {
+    int? beforeCreateTime,
+    int? beforeLocalId,
+  }) {
+    return _localDataSource.getMessagePage(
+      userId,
+      conversationId,
+      beforeCreateTime: beforeCreateTime,
+      beforeLocalId: beforeLocalId,
+    );
   }
 
   Future<int> getTotalUnreadCount(String userId) {
@@ -121,6 +130,7 @@ class ConversationRepository {
     String peerName = '',
     String peerAvatar = '',
     int peerUserType = 0,
+    String extend = '',
   }) {
     return _messageDeliveryService.createPendingTextMessage(
       account: account,
@@ -129,6 +139,7 @@ class ConversationRepository {
       peerName: peerName,
       peerAvatar: peerAvatar,
       peerUserType: peerUserType,
+      extend: extend,
     );
   }
 

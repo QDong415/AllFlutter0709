@@ -1,3 +1,5 @@
+import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
+import 'package:all_flutter0709/features/conversation/data/models/chat_message_page.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_summary.dart';
 import 'package:path/path.dart' as path;
@@ -8,8 +10,9 @@ class ChatLocalDataSource {
   ChatLocalDataSource();
 
   static const _databaseName = 'conversation.db';
-  static const _databaseVersion = 3;
+  static const _databaseVersion = 4;
   static const _chatTable = 'chat';
+  static const _messagePageSize = 50;
 
   Database? _database;
 
@@ -53,6 +56,9 @@ class ChatLocalDataSource {
           'CREATE INDEX idx_chat_user_target_time ON $_chatTable(userid, targetid, create_time)',
         );
         await db.execute(
+          'CREATE INDEX idx_chat_user_target_time_dbid ON $_chatTable(userid, targetid, create_time, dbid)',
+        );
+        await db.execute(
           'CREATE INDEX idx_chat_user_msgid ON $_chatTable(userid, msgid)',
         );
         await db.execute(
@@ -67,6 +73,11 @@ class ChatLocalDataSource {
         }
         if (oldVersion < 3) {
           await _stripIncomingVoiceHadPlay(db);
+        }
+        if (oldVersion < 4) {
+          await db.execute(
+            'CREATE INDEX idx_chat_user_target_time_dbid ON $_chatTable(userid, targetid, create_time, dbid)',
+          );
         }
       },
     );
@@ -151,18 +162,42 @@ class ChatLocalDataSource {
     return result;
   }
 
-  Future<List<ConversationMessage>> getMessages(
+  /// 读取最新一页，或读取指定消息之前的一页历史记录。
+  Future<ChatMessagePage> getMessagePage(
     String userId,
-    String conversationId,
-  ) async {
+    String conversationId, {
+    int? beforeCreateTime,
+    int? beforeLocalId,
+    int limit = _messagePageSize,
+  }) async {
     final db = await database;
-    final rows = await db.query(
-      _chatTable,
-      where: 'userid = ? AND targetid = ?',
-      whereArgs: [userId, conversationId],
-      orderBy: 'create_time ASC, dbid ASC',
+    final safeLimit = limit <= 0 ? _messagePageSize : limit;
+    final hasCursor = beforeCreateTime != null && beforeLocalId != null;
+    final rowList = await db.rawQuery(
+      '''
+      SELECT * FROM $_chatTable
+      WHERE userid = ? AND targetid = ?
+      ${hasCursor ? 'AND (create_time < ? OR (create_time = ? AND dbid < ?))' : ''}
+      ORDER BY create_time DESC, dbid DESC
+      LIMIT ?
+      ''',
+      <Object?>[
+        userId,
+        conversationId,
+        if (hasCursor) beforeCreateTime,
+        if (hasCursor) beforeCreateTime,
+        if (hasCursor) beforeLocalId,
+        safeLimit + 1,
+      ],
     );
-    return rows.map(ConversationMessage.fromDbMap).toList(growable: false);
+    final hasOlder = rowList.length > safeLimit;
+    final pageRowList = hasOlder ? rowList.sublist(0, safeLimit) : rowList;
+    final messageList = pageRowList
+        .map(ConversationMessage.fromDbMap)
+        .toList(growable: false)
+        .reversed
+        .toList(growable: false);
+    return ChatMessagePage(messageList: messageList, hasOlder: hasOlder);
   }
 
   Future<int> getUnreadCountByConversation(
@@ -218,6 +253,8 @@ class ChatLocalDataSource {
         await txn.insert(_chatTable, message.toDbMap(userId: userId));
         changed++;
       }
+      // 整批落库后再改引用。同一批里的引用消息可能排在被撤回的原文后面。
+      await _revokeQuotesInBatch(txn, userId, messages);
     });
     return changed;
   }
@@ -247,18 +284,155 @@ class ChatLocalDataSource {
   }
 
   /// 把本地一条消息改成撤回占位，并清掉正文和本地文件路径。
+  ///
+  /// 同时把本会话里引用它的文字快照改成「引用内容已撤回」。
   Future<void> markMessageRecalled({
     required String userId,
     required int clientMessageId,
     required int msgId,
   }) async {
     final db = await database;
-    await _rewriteExistingAsRecall(
-      db,
-      userId,
-      msgId: msgId,
-      clientMessageId: clientMessageId,
+    await db.transaction((txn) async {
+      final conversationId = await _conversationIdOf(
+        txn,
+        userId,
+        msgId: msgId,
+        clientMessageId: clientMessageId,
+      );
+      await _rewriteExistingAsRecall(
+        txn,
+        userId,
+        msgId: msgId,
+        clientMessageId: clientMessageId,
+      );
+      if (conversationId.isEmpty || msgId <= 0) {
+        return;
+      }
+      await _revokeQuotes(
+        txn,
+        userId: userId,
+        conversationId: conversationId,
+        recalledList: [(msgId: msgId, senderUserId: userId)],
+      );
+    });
+  }
+
+  /// 本批里 subtype 88 的消息，按会话改写引用快照。
+  Future<void> _revokeQuotesInBatch(
+    DatabaseExecutor executor,
+    String userId,
+    List<ConversationMessage> messageList,
+  ) async {
+    final recalledListMap =
+        <String, List<({int msgId, String senderUserId})>>{};
+    for (final message in messageList) {
+      if (message.messageType != ConversationMessageType.recall ||
+          message.msgId <= 0) {
+        continue;
+      }
+      final conversationId = message.conversationId.trim();
+      final senderUserId = message.otherUserId.trim();
+      if (conversationId.isEmpty || senderUserId.isEmpty) {
+        continue;
+      }
+      recalledListMap
+          .putIfAbsent(
+            conversationId,
+            () => <({int msgId, String senderUserId})>[],
+          )
+          .add((msgId: message.msgId, senderUserId: senderUserId));
+    }
+    for (final entry in recalledListMap.entries) {
+      await _revokeQuotes(
+        executor,
+        userId: userId,
+        conversationId: entry.key,
+        recalledList: entry.value,
+      );
+    }
+  }
+
+  /// 只改文字消息 extend 里匹配的 quote，不改正文。
+  Future<void> _revokeQuotes(
+    DatabaseExecutor executor, {
+    required String userId,
+    required String conversationId,
+    required List<({int msgId, String senderUserId})> recalledList,
+  }) async {
+    if (recalledList.isEmpty) {
+      return;
+    }
+    final rows = await executor.query(
+      _chatTable,
+      columns: const ['dbid', 'extend'],
+      where: 'userid = ? AND targetid = ? AND subtype = ? AND extend LIKE ?',
+      whereArgs: [
+        userId,
+        conversationId,
+        ConversationMessageType.text.subtype,
+        '%"quote"%',
+      ],
     );
+    for (final row in rows) {
+      var extend = row['extend']?.toString() ?? '';
+      var changed = false;
+      for (final recalled in recalledList) {
+        final updated = ChatQuote.revokeInExtend(
+          extend,
+          msgId: recalled.msgId,
+          senderUserId: recalled.senderUserId,
+        );
+        if (updated == null) {
+          continue;
+        }
+        extend = updated;
+        changed = true;
+      }
+      if (!changed) {
+        continue;
+      }
+      await executor.update(
+        _chatTable,
+        {'extend': extend},
+        where: 'dbid = ?',
+        whereArgs: [row['dbid']],
+      );
+    }
+  }
+
+  /// 撤回前查出这条消息所在的会话。
+  Future<String> _conversationIdOf(
+    DatabaseExecutor executor,
+    String userId, {
+    required int msgId,
+    required int clientMessageId,
+  }) async {
+    if (msgId > 0) {
+      final rows = await executor.query(
+        _chatTable,
+        columns: const ['targetid'],
+        where: 'userid = ? AND msgid = ?',
+        whereArgs: [userId, msgId],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        return rows.first['targetid']?.toString() ?? '';
+      }
+    }
+    if (clientMessageId <= 0) {
+      return '';
+    }
+    final rows = await executor.query(
+      _chatTable,
+      columns: const ['targetid'],
+      where: 'userid = ? AND client_messageid = ?',
+      whereArgs: [userId, clientMessageId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      return '';
+    }
+    return rows.first['targetid']?.toString() ?? '';
   }
 
   Future<void> updateMessageFilename({
