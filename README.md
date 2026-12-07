@@ -157,13 +157,22 @@ Network    Local DB            ← Dio / SharedPreferences / sqflite
 
 ---
 
-## 跑起来
+## 本地环境与安装
+
+本工程 iOS 使用本地 `swift_transitions`（全屏侧滑返回），并依赖对 **本机 Flutter SDK** 的一小段补丁（侧滑松手后一级页面可立刻滚动）。补丁内容在 `tool/flutter_patches/user_gesture_settling.patch`，由 `tool/apply_flutter_patches.sh` 打到当前 `flutter` 命令对应的 SDK 目录；**换机器、`flutter upgrade` 或重装 SDK 后需要重新执行脚本**。
 
 ```bash
+git clone <仓库地址>
+cd 项目目录
+tool/apply_flutter_patches.sh
 flutter pub get
-flutter run
+cd ios && pod install
 ```
 
-需要真机/模拟器环境；推送、七牛上传这类能力依赖对应平台配置，本地纯看 UI 和架构不一定全开。
+之后在项目根目录执行 `flutter run`、`flutter run --release`，或用 Xcode 打包即可。未打补丁时工程可能无法通过编译（缺少 `userGestureSettling`）。
+
+日常已在仓库里、仅拉代码时：`git pull` 不会覆盖本机已打的 SDK 补丁；若升级了 Flutter，请再跑一遍 `tool/apply_flutter_patches.sh`。
+
+需要真机/模拟器环境；推送、七牛上传等能力依赖对应平台配置，本地纯看 UI 和架构不一定全开。
 
 ---

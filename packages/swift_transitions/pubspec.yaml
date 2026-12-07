@@ -1,0 +1,35 @@
+name: swift_transitions
+description: >-
+  基于 swift_transitions 0.3.0 的本地 fork。侧滑松手后进入 Navigator
+  settling 状态，让下面的页面立即恢复交互，同时保持转场与观察器语义。
+version: 0.3.0+local
+repository: https://github.com/JakeThomson/swift_transitions
+issue_tracker: https://github.com/JakeThomson/swift_transitions/issues
+
+topics:
+  - transition
+  - animation
+  - navigation
+  - cupertino
+  - ios
+
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
