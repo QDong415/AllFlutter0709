@@ -4,23 +4,21 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-const Duration _kCycleDuration = Duration(milliseconds: 2400);
+const Duration _kCycleDuration = Duration(milliseconds: 4480);
 const double _kFrostLongEdge = 160;
 const double _kFrostBlurSigma = 8;
 const double _kHoleOpaqueStop = 0.86;
 
-/// 一张一合的开合量。周期两端为 0（完全闭上），中段张开再合上。
+/// 一张一合的开合量。周期两端只留很短的闭合，中间慢慢张开再合上。
 double _peekOpenAmount(double t) {
   final x = t % 1.0;
-  const start = 0.27;
-  const end = 0.73;
+  const start = 0.035;
+  const end = 0.965;
   if (x <= start || x >= end) {
     return 0;
   }
   final u = (x - start) / (end - start);
-  final wave = math.sin(u * math.pi);
-  // 小于 1 的指数让小圆较快破开，并在张开后多停留一会儿。
-  return math.pow(wave, 0.72).toDouble();
+  return math.sin(u * math.pi);
 }
 
 Rect _coverSourceRect(Size source, Size destination) {
@@ -60,8 +58,8 @@ void _drawCover(
 /// 打赏看照片的蒙版。
 ///
 /// 底层是清晰原图，上面盖一层用小图模糊得到的毛玻璃。
-/// [peeking] 为 false 时整张盖住，用在列表；为 true 时在随机位置破开若干小圆。
-/// 小圆反复张开、合上，张开时露出原图，合上后换到新的随机位置。
+/// [peeking] 为 false 时整张盖住，用在列表；为 true 时每次只在一个随机位置破开小圆。
+/// 这个小圆张开再合上之后，下一个才开始。
 ///
 /// 需要有界的宽高。列表建议传缩略图，放大预览再传原图，模糊成本更低。
 class RewardPhotoMask extends StatefulWidget {
@@ -80,7 +78,7 @@ class RewardPhotoMask extends StatefulWidget {
   /// 为 false 时蒙版完整盖住；为 true 时小圆开始一张一合。
   final bool peeking;
 
-  /// 同时存在的小圆数量。
+  /// 轮流播放的位置个数。同一时间只播放其中一个。
   final int holeCount;
 
   /// 外轮廓圆角，列表九宫格可与图片圆角一致。
@@ -91,24 +89,23 @@ class RewardPhotoMask extends StatefulWidget {
 }
 
 class _PeekHole {
-  _PeekHole({
-    required this.align,
-    required this.phase,
-    required this.speed,
-    required this.radiusFactor,
-  }) : lastLocal = phase % 1.0;
+  _PeekHole({required this.align, required this.radiusFactor});
 
   Offset align;
-  final double phase;
-  final double speed;
   final double radiusFactor;
-  double lastLocal;
+}
+
+/// 当前正在播的那一个小圆。绘制时直接读它，不必每帧重建。
+class _PeekPlayback {
+  int index = 0;
 }
 
 class _RewardPhotoMaskState extends State<RewardPhotoMask>
     with SingleTickerProviderStateMixin {
   final math.Random _random = math.Random();
   final List<_PeekHole> _holeList = <_PeekHole>[];
+  final _PeekPlayback _playback = _PeekPlayback();
+  double _lastProgress = 0;
 
   late final AnimationController _controller;
 
@@ -143,6 +140,11 @@ class _RewardPhotoMaskState extends State<RewardPhotoMask>
   void didUpdateWidget(RewardPhotoMask oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.image != widget.image) {
+      // 先丢掉上一张的清晰图和蒙版，这一帧不能再画出去。
+      _sourceImage = null;
+      _discardFrost();
+      _resolvedProvider = null;
+      _resolvedConfig = null;
       _resolveImage();
     }
     if (oldWidget.holeCount != widget.holeCount) {
@@ -166,12 +168,10 @@ class _RewardPhotoMaskState extends State<RewardPhotoMask>
   void _resetHoles() {
     final nextList = <_PeekHole>[];
     final count = widget.holeCount;
-    for (var index = 0; index < count; index++) {
+    while (nextList.length < count) {
       final hole = _PeekHole(
         align: Offset.zero,
-        phase: index / count,
-        speed: 0.92 + _random.nextDouble() * 0.16,
-        radiusFactor: 0.10 + _random.nextDouble() * 0.05,
+        radiusFactor: (0.10 + _random.nextDouble() * 0.05) * 0.66,
       );
       hole.align = _pickAlign(nextList);
       nextList.add(hole);
@@ -179,6 +179,7 @@ class _RewardPhotoMaskState extends State<RewardPhotoMask>
     _holeList
       ..clear()
       ..addAll(nextList);
+    _playback.index = 0;
   }
 
   Offset _pickAlign(List<_PeekHole> existing, {_PeekHole? except}) {
@@ -206,9 +207,8 @@ class _RewardPhotoMaskState extends State<RewardPhotoMask>
   void _syncPeeking({required bool restart}) {
     if (!widget.peeking) {
       _controller.stop();
-      for (final hole in _holeList) {
-        hole.lastLocal = hole.phase % 1.0;
-      }
+      _lastProgress = 0;
+      _playback.index = 0;
       _controller.value = 0;
       return;
     }
@@ -222,14 +222,16 @@ class _RewardPhotoMaskState extends State<RewardPhotoMask>
     if (!widget.peeking) {
       return;
     }
-    final progress = _controller.value;
-    for (final hole in _holeList) {
-      final local = (progress * hole.speed + hole.phase) % 1.0;
-      if (hole.lastLocal > 0.85 && local < 0.15) {
-        hole.align = _pickAlign(_holeList, except: hole);
-      }
-      hole.lastLocal = local;
+    if (_holeList.isEmpty) {
+      return;
     }
+    final progress = _controller.value;
+    if (_lastProgress > 0.9 && progress < 0.1) {
+      final finished = _holeList[_playback.index % _holeList.length];
+      _playback.index = (_playback.index + 1) % _holeList.length;
+      finished.align = _pickAlign(_holeList, except: finished);
+    }
+    _lastProgress = progress;
   }
 
   void _resolveImage() {
@@ -388,6 +390,7 @@ class _RewardPhotoMaskState extends State<RewardPhotoMask>
                 image: _sourceImage,
                 frost: _frostImage,
                 holeList: _holeList,
+                playback: _playback,
                 peeking: widget.peeking,
               ),
               child: const SizedBox.expand(),
@@ -406,6 +409,7 @@ class _RewardPhotoMaskPainter extends CustomPainter {
     required this.image,
     required this.frost,
     required this.holeList,
+    required this.playback,
     required this.peeking,
   }) : _repaint = repaint,
        super(repaint: repaint);
@@ -414,12 +418,17 @@ class _RewardPhotoMaskPainter extends CustomPainter {
   final ui.Image? image;
   final ui.Image? frost;
   final List<_PeekHole> holeList;
+  final _PeekPlayback playback;
   final bool peeking;
 
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = Offset.zero & size;
-    canvas.drawRect(bounds, Paint()..color = const Color(0xFFE8E8E8));
+    final source = image;
+    if (source == null) {
+      canvas.drawRect(bounds, Paint()..color = const Color(0xFFE8E8E8));
+      return;
+    }
 
     final frostImage = frost;
     if (frostImage != null) {
@@ -430,53 +439,53 @@ class _RewardPhotoMaskPainter extends CustomPainter {
         bounds,
         Paint()..filterQuality = FilterQuality.medium,
       );
-    }
-
-    final source = image;
-    if (!peeking || source == null) {
-      return;
-    }
-
-    final progress = _repaint.value;
-    final circles = <({Offset center, double radius})>[];
-    final shortSide = math.min(size.width, size.height);
-    for (final hole in holeList) {
-      final amount = _peekOpenAmount(
-        (progress * hole.speed + hole.phase) % 1.0,
+    } else {
+      // 毛玻璃还没烘焙好时，直接模糊当前这张图，避免先灰一块再出动画。
+      canvas.saveLayer(
+        bounds,
+        Paint()
+          ..imageFilter = ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
       );
-      if (amount <= 0.02) {
-        continue;
-      }
-      final radius = shortSide * hole.radiusFactor * amount;
-      if (radius < 0.8) {
-        continue;
-      }
-      circles.add((center: _centerFor(hole, size), radius: radius));
+      _drawCover(canvas, source, bounds, quality: FilterQuality.low);
+      canvas.restore();
+      canvas.drawRect(bounds, Paint()..color = const Color(0x38FFFFFF));
+      canvas.drawRect(bounds, Paint()..color = const Color(0x1A000000));
     }
-    if (circles.isEmpty) {
+
+    if (!peeking) {
       return;
     }
+
+    if (holeList.isEmpty) {
+      return;
+    }
+    final hole = holeList[playback.index % holeList.length];
+    final amount = _peekOpenAmount(_repaint.value);
+    final shortSide = math.min(size.width, size.height);
+    final radius = shortSide * hole.radiusFactor * amount;
+    if (amount <= 0.02 || radius < 0.8) {
+      return;
+    }
+    final circle = (center: _centerFor(hole, size), radius: radius);
 
     canvas.saveLayer(bounds, Paint());
     _drawCover(canvas, source, bounds, quality: FilterQuality.medium);
     canvas.saveLayer(bounds, Paint()..blendMode = BlendMode.dstIn);
-    for (final circle in circles) {
-      canvas.drawCircle(
-        circle.center,
-        circle.radius,
-        Paint()
-          ..shader = ui.Gradient.radial(
-            circle.center,
-            circle.radius,
-            const <Color>[
-              Color(0xFFFFFFFF),
-              Color(0xFFFFFFFF),
-              Color(0x00FFFFFF),
-            ],
-            const <double>[0, _kHoleOpaqueStop, 1],
-          ),
-      );
-    }
+    canvas.drawCircle(
+      circle.center,
+      circle.radius,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          circle.center,
+          circle.radius,
+          const <Color>[
+            Color(0xFFFFFFFF),
+            Color(0xFFFFFFFF),
+            Color(0x00FFFFFF),
+          ],
+          const <double>[0, _kHoleOpaqueStop, 1],
+        ),
+    );
     canvas.restore();
     canvas.restore();
   }
@@ -497,6 +506,7 @@ class _RewardPhotoMaskPainter extends CustomPainter {
     return oldDelegate.image != image ||
         oldDelegate.frost != frost ||
         oldDelegate.peeking != peeking ||
+        oldDelegate.playback != playback ||
         oldDelegate.holeList != holeList ||
         oldDelegate._repaint != _repaint;
   }

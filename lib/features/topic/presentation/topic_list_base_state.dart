@@ -4,6 +4,7 @@ import 'package:all_flutter0709/app/router/app_routes.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/app/theme/app_dimens.dart';
 import 'package:all_flutter0709/core/account/account_guard.dart';
+import 'package:all_flutter0709/features/topic/data/coin_photo_purchase_store.dart';
 import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:all_flutter0709/features/topic/data/topic_repository.dart';
@@ -50,6 +51,7 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
   StreamSubscription<TopicLikeEvent>? _topicLikeSubscription;
   StreamSubscription<TopicFeelingEvent>? _topicFeelingSubscription;
   StreamSubscription<TopicGiftValueEvent>? _topicGiftValueSubscription;
+  StreamSubscription<CoinPhotoPurchasedEvent>? _coinPhotoPurchaseSubscription;
 
   /// 从详情等页面返回后递增，驱动列表内视频重新同步播放。
   int _videoResumeNonce = 0;
@@ -106,6 +108,13 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     _topicGiftValueSubscription = TopicGiftValueHelper.stream.listen(
       _onTopicGiftValue,
     );
+    _coinPhotoPurchaseSubscription = CoinPhotoPurchaseStore.purchasedStream
+        .listen((_) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {});
+        });
     requestList(isRefresh: true);
   }
 
@@ -115,6 +124,7 @@ abstract class TopicListBaseState<T extends StatefulWidget> extends State<T>
     _topicLikeSubscription?.cancel();
     _topicFeelingSubscription?.cancel();
     _topicGiftValueSubscription?.cancel();
+    _coinPhotoPurchaseSubscription?.cancel();
     super.dispose();
   }
 

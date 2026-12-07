@@ -11,6 +11,7 @@ import 'package:all_flutter0709/core/media/live_photo_export.dart';
 import 'package:all_flutter0709/core/media/video_upload_prepare.dart';
 import 'package:all_flutter0709/core/qiniu/qiniu_upload_service.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_submit_media_model.dart';
+import 'package:all_flutter0709/features/topic/presentation/helpers/coin_photo_blur.dart';
 import 'package:all_flutter0709/features/topic/data/topic_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -101,6 +102,7 @@ class TopicPublishController extends ChangeNotifier {
     required List<TopicSubmitMediaModel> mediaList,
     File? audioFile,
     int audioSeconds = 0,
+    bool? showCoinBuyer,
   }) async {
     _audioFile = audioFile;
     _audioSeconds = audioSeconds;
@@ -116,6 +118,7 @@ class TopicPublishController extends ChangeNotifier {
     final paramsMap = _buildSubmitParams(
       content: content,
       atUserIds: atUserIds,
+      showCoinBuyer: showCoinBuyer,
     );
     _lastParamsMap = Map<String, dynamic>.from(paramsMap);
     _lastMediaList = persistedList;
@@ -504,13 +507,30 @@ class TopicPublishController extends ChangeNotifier {
       final photoJsonList = <Map<String, String>>[];
       final slotTotal = mediaList.fold<int>(
         0,
-        (sum, mediaModel) => sum + (mediaModel.isLive ? 2 : 1),
+        (sum, mediaModel) =>
+            sum + (mediaModel.isLive ? 2 : 1) + (mediaModel.isCoinPhoto ? 1 : 0),
       );
       var keyIndex = 0;
       var slotIndex = 0;
       for (final mediaModel in mediaList) {
         if (_cancelled) {
           return;
+        }
+        if (mediaModel.isCoinPhoto) {
+          final photoJson = await _uploadCoinPhoto(
+            mediaModel: mediaModel,
+            token: token,
+            keyIndex: keyIndex,
+            slotIndex: slotIndex,
+            slotTotal: slotTotal,
+          );
+          keyIndex += 2;
+          slotIndex += 2;
+          if (_cancelled || photoJson == null) {
+            return;
+          }
+          photoJsonList.add(photoJson);
+          continue;
         }
         final result = await _uploadInSlot(
           file: mediaModel.file,
@@ -561,6 +581,55 @@ class TopicPublishController extends ChangeNotifier {
       unawaited(VideoUploadPrepare.cancel(this));
       rethrow;
     }
+  }
+
+  /// 先传原图对象，再传几 KB 模糊图。filename 用模糊图，原图键和金币写进图片 JSON。
+  Future<Map<String, String>?> _uploadCoinPhoto({
+    required TopicSubmitMediaModel mediaModel,
+    required String? token,
+    required int keyIndex,
+    required int slotIndex,
+    required int slotTotal,
+  }) async {
+    final fallbackSize = await _readImageSize(mediaModel.file);
+    if (_cancelled) {
+      return null;
+    }
+    final blurFile = File(
+      '${mediaModel.file.parent.path}/coin_blur_$keyIndex.jpg',
+    );
+    await CoinPhotoBlur.writeJpeg(source: mediaModel.file, dest: blurFile);
+    if (_cancelled) {
+      return null;
+    }
+    final originResult = await _uploadInSlot(
+      file: mediaModel.file,
+      token: token,
+      keyIndex: keyIndex,
+      slotIndex: slotIndex,
+      slotTotal: slotTotal,
+    );
+    if (_cancelled) {
+      return null;
+    }
+    final blurResult = await _uploadInSlot(
+      file: blurFile,
+      token: token,
+      keyIndex: keyIndex + 1,
+      slotIndex: slotIndex + 1,
+      slotTotal: slotTotal,
+    );
+    if (_cancelled) {
+      return null;
+    }
+    final sized = originResult.toTopicPhotoJson(fallbackSize: fallbackSize);
+    return <String, String>{
+      'filename': blurResult.key,
+      'width': sized['width'] ?? '',
+      'height': sized['height'] ?? '',
+      'coin_origin': originResult.key,
+      'coin': '${mediaModel.coin}',
+    };
   }
 
   /// 静图已经上传。再压配对视频，用图片凭证上传，不走七牛视频转码回调。
@@ -660,12 +729,14 @@ class TopicPublishController extends ChangeNotifier {
   Map<String, dynamic> _buildSubmitParams({
     required String content,
     required String atUserIds,
+    bool? showCoinBuyer,
   }) {
     return <String, dynamic>{
       'content': content,
       if (AppConfig.instance.cloudStorage != CloudStorage.s3)
         'callback': 'videotopiccompress',
       if (atUserIds.isNotEmpty) 'atuserids': atUserIds,
+      if (showCoinBuyer != null) 'coin_show_buyer': showCoinBuyer ? '1' : '0',
     };
   }
 
@@ -765,6 +836,7 @@ class TopicPublishController extends ChangeNotifier {
       isLive: mediaModel.isLive,
       duration: mediaModel.duration,
       asset: mediaModel.asset,
+      coin: mediaModel.coin,
     );
   }
 

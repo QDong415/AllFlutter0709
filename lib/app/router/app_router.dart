@@ -34,6 +34,7 @@ import 'package:all_flutter0709/features/me/presentation/settings_page.dart';
 import 'package:all_flutter0709/features/me/presentation/vip_page.dart';
 import 'package:all_flutter0709/features/me/presentation/wallet_log_page.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
+import 'package:all_flutter0709/features/topic/presentation/topic_coin_buyer_page.dart';
 import 'package:all_flutter0709/features/topic/presentation/topic_detail_page.dart';
 import 'package:all_flutter0709/features/topic/presentation/topic_page.dart';
 import 'package:all_flutter0709/features/topic/presentation/topic_submit_page.dart';
@@ -123,6 +124,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/ai',
         redirect: (context, state) => '${AppRoutes.topic}?feedTab=ai',
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: AppRoutes.topicCoinBuyers,
+        builder: (context, state) {
+          final tid = state.uri.queryParameters['tid'] ?? '';
+          return TopicCoinBuyerPage(tid: tid);
+        },
       ),
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,

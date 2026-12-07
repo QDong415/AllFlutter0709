@@ -12,6 +12,7 @@ abstract final class AppRoutes {
   static const rankHelp = '/rank/help';
   static const aiCreate = '/ai/create';
   static const giftSenders = '/gift/senders';
+  static const topicCoinBuyers = '/topic/coin-buyers';
   static const video = '/video';
   static const videoDetail = 'detail/:videoId';
   static const conversation = '/conversation';

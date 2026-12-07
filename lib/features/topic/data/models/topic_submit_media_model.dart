@@ -10,6 +10,7 @@ class TopicSubmitMediaModel {
     this.isLive = false,
     this.duration,
     this.asset,
+    this.coin = 0,
   });
 
   final File file;
@@ -21,6 +22,12 @@ class TopicSubmitMediaModel {
 
   /// 相册原资源。视频封面用它取缩略图，对齐 Android `Glide.load(LocalMedia)`。
   final AssetEntity? asset;
+
+  /// 大于 0 时，这张静图按金币照片上传：公开图是模糊小图，原图对象名另存。
+  final int coin;
+
+  /// 视频不能标成金币照片。Live 只上传静图，不带配对视频。
+  bool get isCoinPhoto => coin > 0 && !isVideo;
 
   /// 视频时长展示文案，如 `00:12`。
   String get durationLabel {

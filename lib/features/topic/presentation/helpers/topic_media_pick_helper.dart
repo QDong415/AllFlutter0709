@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:wechat_assets_picker/wechat_assets_picker.dart';
 
 /// 发布页底部菜单动作。
-enum TopicMediaPickAction { pickImages, pickVideo }
+enum TopicMediaPickAction { pickCoinPhoto, pickImages, pickVideo }
 
 /// 发布动态选图 / 选视频；图最多 9 张，与视频互斥。
 class TopicMediaPickHelper {
@@ -16,7 +16,7 @@ class TopicMediaPickHelper {
 
   /// 剩余可再选的图片数量。
   int remainImageCount(List<TopicSubmitMediaModel> mediaList) {
-    if (mediaList.any((item) => item.isVideo)) {
+    if (mediaList.any((item) => item.isVideo || item.isCoinPhoto)) {
       return 0;
     }
     return maxImageCount - mediaList.length;

@@ -1,17 +1,36 @@
 import 'dart:math' as math;
 
+import 'package:all_flutter0709/core/account/account_guard.dart';
+import 'package:all_flutter0709/features/topic/data/coin_photo_purchase_store.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_gallery_preview_mapper.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/reward_photo_mask.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/reward_photo_preview_page.dart';
+import 'package:all_flutter0709/shared/media/gallery_preview_item.dart';
 import 'package:all_flutter0709/shared/media/live_badge.dart';
 import 'package:all_flutter0709/shared/media/open_image_gallery_preview.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-/// 动态图片九宫格；单图尺寸算法可供视频封面复用。
+/// 动态图片九宫格。
+///
+/// 金币照片的列表都加载 coin_origin 缩略图。未购买再盖一层蒙版，点击进入呼吸页。
+/// 发帖人或本机买过则不盖蒙版，点击进画廊看原图。filename 只留给旧版本。
 class TopicPictureGrid extends StatelessWidget {
-  const TopicPictureGrid({super.key, required this.pictures});
+  const TopicPictureGrid({
+    super.key,
+    required this.pictures,
+    this.authorUserId = '',
+    this.tid = '',
+  });
 
   final List<TopicPictureModel> pictures;
+
+  /// 这条动态的发帖人。和当前登录用户相同就直接看清晰图。
+  final String authorUserId;
+
+  /// 动态 id。购买时交给服务端对上这张图的价格。
+  final String tid;
 
   static const double _spacing = 6;
   static const double singleMaxExtent = 220;
@@ -54,6 +73,7 @@ class TopicPictureGrid extends StatelessWidget {
     if (pictures.isEmpty) {
       return const SizedBox.shrink();
     }
+    final viewerUserId = context.currentUserId;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -70,6 +90,14 @@ class TopicPictureGrid extends StatelessWidget {
             picture: picture,
             size: size,
             heroTag: scopedTopicPictureHeroTag(context, picture),
+            showClear: coinPhotoShowsClear(
+              pictureModel: picture,
+              viewerUserId: viewerUserId,
+              authorUserId: authorUserId,
+            ),
+            viewerUserId: viewerUserId,
+            authorUserId: authorUserId,
+            tid: tid,
           );
         }
 
@@ -93,6 +121,14 @@ class TopicPictureGrid extends StatelessWidget {
                   picture: pictures[i],
                   width: itemWidth,
                   heroTag: scopedTopicPictureHeroTag(context, pictures[i]),
+                  showClear: coinPhotoShowsClear(
+                    pictureModel: pictures[i],
+                    viewerUserId: viewerUserId,
+                    authorUserId: authorUserId,
+                  ),
+                  viewerUserId: viewerUserId,
+                  authorUserId: authorUserId,
+                  tid: tid,
                 ),
             ],
           ),
@@ -109,6 +145,10 @@ class _SinglePictureItem extends StatelessWidget {
     required this.picture,
     required this.size,
     required this.heroTag,
+    required this.showClear,
+    required this.viewerUserId,
+    required this.authorUserId,
+    required this.tid,
   });
 
   final int index;
@@ -116,6 +156,10 @@ class _SinglePictureItem extends StatelessWidget {
   final TopicPictureModel picture;
   final Size size;
   final String heroTag;
+  final bool showClear;
+  final String viewerUserId;
+  final String authorUserId;
+  final String tid;
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +168,16 @@ class _SinglePictureItem extends StatelessWidget {
       heroTag: heroTag,
       width: size.width,
       height: size.height,
-      onTap: () => _openPreview(context, pictures, index),
+      showClear: showClear,
+      onTap: () => _onPictureTap(
+        context,
+        pictures: pictures,
+        picture: picture,
+        index: index,
+        viewerUserId: viewerUserId,
+        authorUserId: authorUserId,
+        tid: tid,
+      ),
     );
   }
 }
@@ -136,6 +189,10 @@ class _GridPictureItem extends StatelessWidget {
     required this.picture,
     required this.width,
     required this.heroTag,
+    required this.showClear,
+    required this.viewerUserId,
+    required this.authorUserId,
+    required this.tid,
   });
 
   final int index;
@@ -143,6 +200,10 @@ class _GridPictureItem extends StatelessWidget {
   final TopicPictureModel picture;
   final double width;
   final String heroTag;
+  final bool showClear;
+  final String viewerUserId;
+  final String authorUserId;
+  final String tid;
 
   @override
   Widget build(BuildContext context) {
@@ -151,7 +212,58 @@ class _GridPictureItem extends StatelessWidget {
       heroTag: heroTag,
       width: width,
       height: width,
-      onTap: () => _openPreview(context, pictures, index),
+      showClear: showClear,
+      onTap: () => _onPictureTap(
+        context,
+        pictures: pictures,
+        picture: picture,
+        index: index,
+        viewerUserId: viewerUserId,
+        authorUserId: authorUserId,
+        tid: tid,
+      ),
+    );
+  }
+}
+
+/// 未解锁金币照片上的价格提示。
+class _CoinUnlockLabel extends StatelessWidget {
+  const _CoinUnlockLabel({required this.coin});
+
+  final int coin;
+
+  @override
+  Widget build(BuildContext context) {
+    final price = coin < 0 ? 0 : coin;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xCC000000),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFF7F17E), width: 0.8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/icons/topic/mission_coin.png',
+              width: 14,
+              height: 14,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '$price 金币解锁',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.1,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -162,6 +274,7 @@ class _PictureTile extends StatelessWidget {
     required this.heroTag,
     required this.width,
     required this.height,
+    required this.showClear,
     required this.onTap,
   });
 
@@ -169,10 +282,12 @@ class _PictureTile extends StatelessWidget {
   final String heroTag;
   final double width;
   final double height;
+  final bool showClear;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final imageUrl = picture.listImageUrl();
     return GestureDetector(
       onTap: onTap,
       child: Hero(
@@ -185,14 +300,32 @@ class _PictureTile extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CachedNetworkImage(
-                  imageUrl: picture.thumbnailUrl,
-                  fit: BoxFit.cover,
-                  placeholder: (_, _) =>
-                      _PicturePlaceholder(width: width, height: height),
-                  errorWidget: (_, _, _) =>
-                      _PictureError(width: width, height: height),
-                ),
+                if (picture.isCoinPhoto && !showClear) ...[
+                  RewardPhotoMask(
+                    image: CachedNetworkImageProvider(imageUrl),
+                    borderRadius: BorderRadius.circular(
+                      TopicPictureGrid.radius,
+                    ),
+                  ),
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: _CoinUnlockLabel(coin: picture.coin),
+                      ),
+                    ),
+                  ),
+                ] else
+                  CachedNetworkImage(
+                    key: ValueKey<String>(imageUrl),
+                    imageUrl: imageUrl,
+                    fit: BoxFit.cover,
+                    placeholder: (_, _) =>
+                        _PicturePlaceholder(width: width, height: height),
+                    errorWidget: (_, _, _) =>
+                        _PictureError(width: width, height: height),
+                  ),
                 if (picture.hasLive)
                   const Positioned(left: 6, bottom: 6, child: LiveBadge()),
               ],
@@ -204,21 +337,86 @@ class _PictureTile extends StatelessWidget {
   }
 }
 
+void _onPictureTap(
+  BuildContext context, {
+  required List<TopicPictureModel> pictures,
+  required TopicPictureModel picture,
+  required int index,
+  required String viewerUserId,
+  required String authorUserId,
+  required String tid,
+}) {
+  final showClear = coinPhotoShowsClear(
+    pictureModel: picture,
+    viewerUserId: viewerUserId,
+    authorUserId: authorUserId,
+  );
+  if (picture.isCoinPhoto && !showClear) {
+    _openRewardPhotoPreview(context, picture, tid: tid);
+    return;
+  }
+  _openPreview(
+    context,
+    pictures,
+    index,
+    viewerUserId: viewerUserId,
+    authorUserId: authorUserId,
+  );
+}
+
+void _openRewardPhotoPreview(
+  BuildContext context,
+  TopicPictureModel picture, {
+  required String tid,
+}) {
+  FocusManager.instance.primaryFocus?.unfocus();
+  final images = coinPhotoPreviewImages(
+    thumbnailUrl: picture.listImageUrl(),
+    originalUrl: picture.coinOriginOriginalUrl,
+  );
+  Navigator.of(context, rootNavigator: true).push<void>(
+    MaterialPageRoute<void>(
+      builder: (context) => RewardPhotoPreviewPage(
+        thumbnailImage: images.thumbnail,
+        originalImage: images.original,
+        width: picture.width ?? 0,
+        height: picture.height ?? 0,
+        coin: picture.coin,
+        tid: tid,
+        originName: picture.coinOriginFileName,
+      ),
+    ),
+  );
+}
+
 void _openPreview(
   BuildContext context,
   List<TopicPictureModel> pictures,
-  int initialIndex,
-) {
+  int initialIndex, {
+  required String viewerUserId,
+  required String authorUserId,
+}) {
   // 打开大图前清掉输入焦点，避免关闭预览时系统把焦点还给评论框并弹出键盘。
   FocusManager.instance.primaryFocus?.unfocus();
+  final itemList = <GalleryPreviewItem>[
+    for (final pictureModel in pictures)
+      ...topicPictureModelListToGalleryPreviewItemList(
+        [
+          coinPhotoShowsClear(
+                pictureModel: pictureModel,
+                viewerUserId: viewerUserId,
+                authorUserId: authorUserId,
+              )
+              ? pictureModel.toClearPictureModel()
+              : pictureModel,
+        ],
+        heroTagFor: (_) => scopedTopicPictureHeroTag(context, pictureModel),
+      ),
+  ];
 
   openImageGalleryPreview(
     context,
-    itemList: topicPictureModelListToGalleryPreviewItemList(
-      pictures,
-      heroTagFor: (pictureModel) =>
-          scopedTopicPictureHeroTag(context, pictureModel),
-    ),
+    itemList: itemList,
     initialIndex: initialIndex,
   ).whenComplete(() {
     // pop 后 Flutter 可能恢复先前焦点，下一帧再清一次。

@@ -18,6 +18,7 @@ import 'package:all_flutter0709/features/topic/presentation/helpers/topic_mentio
 import 'package:all_flutter0709/features/topic/presentation/topic_publish_controller.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_submit_audio_preview.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_submit_local_preview_page.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_submit_coin_price_section.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_submit_media_grid.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_submit_toolbar.dart';
 import 'package:all_flutter0709/features/user/data/models/user_base_model.dart';
@@ -48,6 +49,7 @@ class _TopicSubmitPageState extends ConsumerState<TopicSubmitPage>
   late final TopicSubmitVoiceRecorder _voiceRecorder;
   File? _audioFile;
   int _audioSeconds = 0;
+  bool _showCoinBuyer = true;
 
   late final AnimationController _shakeController;
   late final ChatPanelHelper _panelHelper;
@@ -173,6 +175,7 @@ class _TopicSubmitPageState extends ConsumerState<TopicSubmitPage>
   Future<void> _onAddMedia() async {
     _panelHelper.hidePanel();
     final canPickImage = _mediaPickHelper.remainImageCount(_mediaList) > 0;
+    final canPickCoinPhoto = _mediaList.isEmpty;
     final canPickVideo = _mediaList.isEmpty;
     final sheetPalette = context.palette;
     final sheetTitle = TextStyle(fontSize: 16, color: sheetPalette.titleText);
@@ -186,6 +189,14 @@ class _TopicSubmitPageState extends ConsumerState<TopicSubmitPage>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (canPickCoinPhoto)
+                  ListTile(
+                    title: Center(child: Text('金币照片', style: sheetTitle)),
+                    onTap: () => Navigator.pop(
+                      sheetContext,
+                      TopicMediaPickAction.pickCoinPhoto,
+                    ),
+                  ),
                 if (canPickImage)
                   ListTile(
                     title: Center(child: Text('从相册选择图片', style: sheetTitle)),
@@ -221,6 +232,29 @@ class _TopicSubmitPageState extends ConsumerState<TopicSubmitPage>
 
   Future<void> _handleMediaAction(TopicMediaPickAction action) async {
     switch (action) {
+      case TopicMediaPickAction.pickCoinPhoto:
+        final pickedList = await _mediaPickHelper.pickImages(
+          context: context,
+          remainCount: 1,
+        );
+        if (pickedList.isEmpty || !mounted) {
+          return;
+        }
+        final mediaModel = pickedList.first;
+        setState(() {
+          _mediaList
+            ..clear()
+            ..add(
+              TopicSubmitMediaModel(
+                file: mediaModel.file,
+                isVideo: false,
+                isLive: mediaModel.isLive,
+                asset: mediaModel.asset,
+                coin: TopicSubmitCoinPriceSection.defaultCoin,
+              ),
+            );
+          _showCoinBuyer = true;
+        });
       case TopicMediaPickAction.pickImages:
         final pickedList = await _mediaPickHelper.pickImages(
           context: context,
@@ -268,6 +302,44 @@ class _TopicSubmitPageState extends ConsumerState<TopicSubmitPage>
     }
   }
 
+  TopicSubmitMediaModel? get _coinPhotoModel {
+    for (final mediaModel in _mediaList) {
+      if (mediaModel.isCoinPhoto) {
+        return mediaModel;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _pickCoinPrice() async {
+    final mediaModel = _coinPhotoModel;
+    if (mediaModel == null) {
+      return;
+    }
+    _panelHelper.hidePanel();
+    final coin = await TopicSubmitCoinPriceSection.pick(
+      context,
+      current: mediaModel.coin,
+    );
+    if (!mounted || coin == null || coin == mediaModel.coin) {
+      return;
+    }
+    setState(() {
+      final index = _mediaList.indexOf(mediaModel);
+      if (index < 0) {
+        return;
+      }
+      _mediaList[index] = TopicSubmitMediaModel(
+        file: mediaModel.file,
+        isVideo: mediaModel.isVideo,
+        isLive: mediaModel.isLive,
+        duration: mediaModel.duration,
+        asset: mediaModel.asset,
+        coin: coin,
+      );
+    });
+  }
+
   void _onSubmit() {
     if (!context.ensureLoggedIn()) {
       return;
@@ -295,6 +367,9 @@ class _TopicSubmitPageState extends ConsumerState<TopicSubmitPage>
           mediaList: List<TopicSubmitMediaModel>.from(_mediaList),
           audioFile: _audioFile,
           audioSeconds: _audioSeconds,
+          showCoinBuyer: _mediaList.any((mediaModel) => mediaModel.isCoinPhoto)
+              ? _showCoinBuyer
+              : null,
         );
     _panelHelper.hidePanel();
     context.pop();
@@ -303,6 +378,7 @@ class _TopicSubmitPageState extends ConsumerState<TopicSubmitPage>
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final coinPhotoModel = _coinPhotoModel;
     return Scaffold(
       backgroundColor: palette.bodyBackground,
       resizeToAvoidBottomInset: false,
@@ -470,6 +546,19 @@ class _TopicSubmitPageState extends ConsumerState<TopicSubmitPage>
                     ),
                   ),
                   Divider(height: 0.5, color: palette.divider),
+                  if (coinPhotoModel != null) ...[
+                    const SizedBox(height: 12),
+                    Divider(height: 0.5, color: palette.divider),
+                    TopicSubmitCoinPriceSection(
+                      coin: coinPhotoModel.coin,
+                      showBuyer: _showCoinBuyer,
+                      onShowBuyerChanged: (value) {
+                        setState(() => _showCoinBuyer = value);
+                      },
+                      onTap: () => unawaited(_pickCoinPrice()),
+                    ),
+                    Divider(height: 0.5, color: palette.divider),
+                  ],
                   const SizedBox(height: 12),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(40, 30, 40, 24),

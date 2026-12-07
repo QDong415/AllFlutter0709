@@ -10,6 +10,7 @@ import 'package:all_flutter0709/features/common/widget/round_icon_label_chip.dar
 import 'package:all_flutter0709/features/comment/data/comment_repository.dart';
 import 'package:all_flutter0709/features/comment/presentation/widgets/comment_section.dart';
 import 'package:all_flutter0709/features/gift/presentation/controllers/gift_send_coordinator.dart';
+import 'package:all_flutter0709/features/topic/data/coin_photo_purchase_store.dart';
 import 'package:all_flutter0709/features/topic/data/models/feeling_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:all_flutter0709/features/topic/data/topic_repository.dart';
@@ -19,6 +20,7 @@ import 'package:all_flutter0709/features/topic/presentation/helpers/topic_feelin
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_gift_value_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/helpers/topic_share_to_chat_helper.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_action_count_item_view.dart';
+import 'package:all_flutter0709/features/topic/presentation/widgets/topic_coin_buyer_strip.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_content_text.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feed_audio_bar.dart';
 import 'package:all_flutter0709/features/topic/presentation/widgets/topic_feed_video_player.dart';
@@ -59,6 +61,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
   StreamSubscription<TopicFeelingEvent>? _topicFeelingSubscription;
   StreamSubscription<TopicGiftValueEvent>? _topicGiftValueSubscription;
   StreamSubscription<GiftSendEvent>? _giftSendSubscription;
+  StreamSubscription<CoinPhotoPurchasedEvent>? _coinPhotoPurchaseSubscription;
   String? _animatedFeelingId;
   int _feelingAnimationNonce = 0;
 
@@ -81,6 +84,13 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
         .read(giftSendCoordinatorProvider)
         .events
         .listen(_onGiftSendEvent);
+    _coinPhotoPurchaseSubscription = CoinPhotoPurchaseStore.purchasedStream
+        .listen((_) {
+          if (!mounted) {
+            return;
+          }
+          setState(() {});
+        });
     _topicModel = widget.topicModel;
     if (_topicModel == null) {
       _isLoading = true;
@@ -103,6 +113,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
     _topicFeelingSubscription?.cancel();
     _topicGiftValueSubscription?.cancel();
     _giftSendSubscription?.cancel();
+    _coinPhotoPurchaseSubscription?.cancel();
     super.dispose();
   }
 
@@ -424,6 +435,7 @@ class _TopicDetailPageState extends ConsumerState<TopicDetailPage> {
                     },
             ),
             TopicReceivedGiftStrip(key: _giftStripKey, feedId: topicModel.tid),
+            TopicCoinBuyerStrip(tid: topicModel.tid),
           ],
         ),
       );
@@ -610,7 +622,11 @@ class _TopicDetailHeader extends StatelessWidget {
             ),
           ] else if (topic.pictures.isNotEmpty) ...[
             const SizedBox(height: 12),
-            TopicPictureGrid(pictures: topic.pictures),
+            TopicPictureGrid(
+              pictures: topic.pictures,
+              authorUserId: topic.userId,
+              tid: topic.tid,
+            ),
           ],
           TopicFeelingBar(
             feelingModelList: topic.feelingModelList,

@@ -103,6 +103,13 @@ class TopicItemWidget extends StatelessWidget {
       color: palette.card,
       child: InkWell(
         onTap: () => listener?.onItemTap(topicModel),
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return palette.pressed;
+          }
+          return Colors.transparent;
+        }),
         child: Column(
           children: [
             Divider(
@@ -220,7 +227,11 @@ class TopicItemWidget extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: TopicPictureGrid(pictures: topicModel.pictures),
+                  child: TopicPictureGrid(
+                    pictures: topicModel.pictures,
+                    authorUserId: topicModel.userId,
+                    tid: topicModel.tid,
+                  ),
                 ),
               ),
             ],

@@ -31,6 +31,10 @@ abstract final class _TopicJsonParser {
   }
 }
 
+/// 动态里的一张图。
+///
+/// 金币照片的 [originalUrl] / [thumbnailUrl] 是公开的模糊图。
+/// 原图对象名在 [coinOriginFileName]，要多少金币在 [coin]，都来自图片 JSON。
 class TopicPictureModel {
   const TopicPictureModel({
     required this.originalUrl,
@@ -39,6 +43,8 @@ class TopicPictureModel {
     this.height,
     this.videoFileName = '',
     this.videoDurationSeconds = 0,
+    this.coinOriginFileName = '',
+    this.coin = 0,
   });
 
   final String originalUrl;
@@ -51,6 +57,66 @@ class TopicPictureModel {
 
   /// 大于 0 表示可拖动进度的普通视频。Live 不写时长。
   final int videoDurationSeconds;
+
+  /// 金币照片的原图对象名。空字符串表示普通图片。
+  final String coinOriginFileName;
+
+  /// 查看这张金币照片需要的金币。0 表示未标价。
+  final int coin;
+
+  /// 图片 JSON 里带了原图对象名，按金币照片展示。
+  bool get isCoinPhoto => coinOriginFileName.trim().isNotEmpty;
+
+  /// 原图对象名对应的大图地址，不带缩略图后缀。
+  String get coinOriginOriginalUrl {
+    return ValueUtil.getOriginalImageUrl(coinOriginFileName.trim()) ?? '';
+  }
+
+  /// 列表格子用的原图缩略图，尺寸和普通列表图一致。
+  String get coinOriginListThumbnailUrl {
+    return _coinOriginThumbUrl(limitPx: 360);
+  }
+
+  /// 画廊占位用的原图缩略图。比列表更大，仍然带缩略图后缀。
+  String get coinOriginThumbnailUrl {
+    return _coinOriginThumbUrl(limitPx: 1280);
+  }
+
+  String _coinOriginThumbUrl({required int limitPx}) {
+    final filename = coinOriginFileName.trim();
+    if (filename.isEmpty) {
+      return '';
+    }
+    return ValueUtil.getQiniuUrlByFileName(
+          filename,
+          limitPx: limitPx,
+          max: true,
+        ) ??
+        '';
+  }
+
+  /// 列表上实际加载的地址。金币照片始终用 coin_origin 的缩略图，filename 只留给旧版本。
+  String listImageUrl() {
+    if (isCoinPhoto && coinOriginListThumbnailUrl.isNotEmpty) {
+      return coinOriginListThumbnailUrl;
+    }
+    if (thumbnailUrl.isNotEmpty) {
+      return thumbnailUrl;
+    }
+    return originalUrl;
+  }
+
+  /// 已解锁后进画廊用的图。大图和缩略图都换成原图对象名，不再带金币字段。
+  TopicPictureModel toClearPictureModel() {
+    return TopicPictureModel(
+      originalUrl: coinOriginOriginalUrl,
+      thumbnailUrl: coinOriginThumbnailUrl,
+      width: width,
+      height: height,
+      videoFileName: videoFileName,
+      videoDurationSeconds: videoDurationSeconds,
+    );
+  }
 
   /// 是否带 Live 短视频。
   bool get hasLive => videoFileName.trim().isNotEmpty && !isVideoClip;
@@ -91,6 +157,9 @@ class TopicPictureModel {
         videoFileName:
             _TopicJsonParser.parseNullableString(json['videourl']) ?? '',
         videoDurationSeconds: _TopicJsonParser.parseInt(json['duration']),
+        coinOriginFileName:
+            _TopicJsonParser.parseNullableString(json['coin_origin']) ?? '',
+        coin: _TopicJsonParser.parseInt(json['coin']),
       );
     }
 

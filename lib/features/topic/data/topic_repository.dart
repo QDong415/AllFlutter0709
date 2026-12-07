@@ -1,6 +1,7 @@
 import 'package:all_flutter0709/core/network/api_response.dart';
 import 'package:all_flutter0709/core/network/http_client.dart';
 import 'package:all_flutter0709/core/network/page_data.dart';
+import 'package:all_flutter0709/features/topic/data/models/coin_photo_buyer_model.dart';
 import 'package:all_flutter0709/features/topic/data/models/topic_model.dart';
 import 'package:dio/dio.dart';
 
@@ -214,6 +215,41 @@ class TopicRepository {
     return result.data!;
   }
 
+  /// 购买红包照片。成功返回买家剩余金币。价格由服务端按图片 JSON 计算。
+  Future<int> buyRedPhoto({
+    required String tid,
+    required String originName,
+  }) async {
+    try {
+      final response = await HttpClient.instance.post(
+        '/api/topic/buyredphoto',
+        data: _asFormFields(<String, dynamic>{
+          'tid': tid,
+          'coin_origin': originName,
+        }),
+      );
+      final json = response.data;
+      if (json == null) {
+        throw Exception('服务器返回为空');
+      }
+      final result = ApiResponse<int>.fromJson(json, (dataJson) {
+        if (dataJson is int) {
+          return dataJson;
+        }
+        if (dataJson is num) {
+          return dataJson.toInt();
+        }
+        return int.tryParse(dataJson?.toString() ?? '') ?? 0;
+      });
+      if (!result.success || result.data == null) {
+        throw Exception(result.message.isEmpty ? '支付失败' : result.message);
+      }
+      return result.data!;
+    } on DioException catch (error) {
+      throw Exception(HttpClient.instance.describeError(error));
+    }
+  }
+
   /// 发布动态；成功返回新动态 id。
   Future<String> submitTopic({required Map<String, dynamic> params}) async {
     try {
@@ -237,6 +273,72 @@ class TopicRepository {
     } on DioException catch (error) {
       throw Exception(HttpClient.instance.describeError(error));
     }
+  }
+
+  /// 详情里的购买人预览。不可见或没人买时 [CoinPhotoBuyerPreview.visible] 为 false。
+  Future<CoinPhotoBuyerPreview> fetchCoinBuyerPreview({
+    required String tid,
+  }) async {
+    final response = await HttpClient.instance.get(
+      '/api/topic/coinbuyerpreview',
+      queryParameters: <String, dynamic>{'tid': tid},
+    );
+    final json = response.data;
+    if (json is! Map<String, dynamic>) {
+      throw Exception('服务器返回为空');
+    }
+    final result = ApiResponse<CoinPhotoBuyerPreview>.fromJson(
+      json,
+      (dataJson) => CoinPhotoBuyerPreview.fromJson(_asStringKeyMap(dataJson)),
+    );
+    if (!result.success || result.data == null) {
+      throw Exception(result.message.isEmpty ? '购买人加载失败' : result.message);
+    }
+    return result.data!;
+  }
+
+  /// 购买人列表，一页 [pageSize] 条，从新到旧。
+  Future<List<CoinPhotoBuyer>> fetchCoinBuyerList({
+    required String tid,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final response = await HttpClient.instance.get(
+      '/api/topic/coinbuyerlist',
+      queryParameters: <String, dynamic>{
+        'tid': tid,
+        'page': '$page',
+        'pagesize': '$pageSize',
+      },
+    );
+    final json = response.data;
+    if (json is! Map<String, dynamic>) {
+      throw Exception('服务器返回为空');
+    }
+    final result = ApiResponse<List<CoinPhotoBuyer>>.fromJson(json, (dataJson) {
+      final pageMap = _asStringKeyMap(dataJson);
+      final rawItems = pageMap['items'];
+      if (rawItems is! List) {
+        return const <CoinPhotoBuyer>[];
+      }
+      return rawItems
+          .map((item) => CoinPhotoBuyer.fromJson(_asStringKeyMap(item)))
+          .toList();
+    });
+    if (!result.success || result.data == null) {
+      throw Exception(result.message.isEmpty ? '购买人加载失败' : result.message);
+    }
+    return result.data!;
+  }
+
+  Map<String, dynamic> _asStringKeyMap(Object? json) {
+    if (json is Map<String, dynamic>) {
+      return json;
+    }
+    if (json is Map) {
+      return Map<String, dynamic>.from(json);
+    }
+    return <String, dynamic>{};
   }
 
   /// Android OkHttp FormBody 全是 String，这里同样转成 String 再提交。
