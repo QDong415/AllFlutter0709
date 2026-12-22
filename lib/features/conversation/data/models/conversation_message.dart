@@ -119,6 +119,19 @@ class ConversationMessage {
   /// 是否为居中 tips。
   bool get isTips => messageType == ConversationMessageType.tips;
 
+  /// 生图失败后的付费重试入口。用过之后 extend.used=1，不再可点。
+  bool get isNovelAiRetry {
+    if (!isTips) {
+      return false;
+    }
+    final map = _extendJsonMap();
+    if (map == null || map['action']?.toString() != 'novelai_retry') {
+      return false;
+    }
+    final used = map['used'];
+    return used != 1 && used != '1' && used != true;
+  }
+
   /// 撤回提示文案。发送方和接收方不同。
   String get recallLabel => isSender ? '你撤回了一条消息' : '对方撤回了一条消息';
 

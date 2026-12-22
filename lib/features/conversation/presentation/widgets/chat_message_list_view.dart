@@ -27,6 +27,7 @@ class ChatMessageListView extends StatelessWidget {
     this.selectedMessageId,
     this.speechLoadingMessageId,
     this.onSpeechTap,
+    this.onTipsTap,
     this.quoteScrollItemId,
     this.quoteScrollKey,
     this.appearingMessageId,
@@ -44,6 +45,7 @@ class ChatMessageListView extends StatelessWidget {
   final String? selectedMessageId;
   final String? speechLoadingMessageId;
   final ValueChanged<TextMessage>? onSpeechTap;
+  final ValueChanged<TipsItem>? onTipsTap;
 
   /// 正在滚动定位的消息 id。非空时放大缓存，让目标气泡先被建出来。
   final String? quoteScrollItemId;
@@ -117,6 +119,7 @@ class ChatMessageListView extends StatelessWidget {
               selectedMessageId: selectedMessageId,
               speechLoadingMessageId: speechLoadingMessageId,
               onSpeechTap: onSpeechTap,
+              onTipsTap: onTipsTap,
             );
             if (item is! MessageItem) {
               return child;

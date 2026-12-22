@@ -11,11 +11,13 @@ import 'package:all_flutter0709/core/utils/value_util.dart';
 import 'package:all_flutter0709/core/emoji/qq_emoji_catalog.dart';
 import 'package:all_flutter0709/core/account/user_type.dart';
 import 'package:all_flutter0709/core/push/chat_push_log.dart';
+import 'package:all_flutter0709/features/conversation/data/conversation_repository.dart';
 import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_summary.dart';
 import 'package:all_flutter0709/features/conversation/presentation/conversation_controller.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_ai_speech_helper.dart';
+import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_novelai_retry_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_ai_typing_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_bubble_menu_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_history_load_helper.dart';
@@ -123,6 +125,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   String? _speechLoadingId;
   bool _speechBusy = false;
   final ChatAiSpeechHelper _aiSpeechHelper = const ChatAiSpeechHelper();
+  final ChatNovelAiRetryHelper _novelAiRetryHelper = const ChatNovelAiRetryHelper();
   int _peerGender = 0;
 
   /// 下一条文字要带上的引用。发图片或语音不会清掉。
@@ -241,6 +244,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     _remarkStore!.addListener(_onConversationChanged);
     _focusNode.addListener(_handleFocusChange);
     _textController.addListener(_handleTextChanged);
+    ChatNovelAiRetryHelper.finishedTick.addListener(_onNovelAiRetryFinished);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // 未登录时 push 登录页；勿再 pop，否则会把刚打开的登录页关掉。
@@ -267,6 +271,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     _textController
       ..removeListener(_handleTextChanged)
       ..dispose();
+    ChatNovelAiRetryHelper.finishedTick.removeListener(_onNovelAiRetryFinished);
     _scrollController.dispose();
     super.dispose();
   }
@@ -943,6 +948,66 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     }
   }
 
+  /// 请求在旧页面发出、人已经回到聊天页时，用这次通知把提示和新图刷出来。
+  void _onNovelAiRetryFinished() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {});
+    unawaited(_conversationController?.syncMessagesFromServer());
+  }
+
+  /// 生图失败后的付费入口。服务端按 msgid 取出原来的提示词，走 NovelAI。
+  Future<void> _retryImageWithNovelAi(TipsItem item) async {
+    if (ChatNovelAiRetryHelper.isInFlight(item.msgId) ||
+        item.msgId <= 0 ||
+        !item.novelAiRetry) {
+      return;
+    }
+    final account = ref.read(accountProvider);
+    if (account == null) {
+      return;
+    }
+    final messages = _conversationController
+            ?.messagesListenableOf(widget.chatId)
+            .value
+            .asData
+            ?.value ??
+        const <ConversationMessage>[];
+    ConversationMessage? source;
+    for (final message in messages) {
+      if (message.msgId == item.msgId) {
+        source = message;
+        break;
+      }
+    }
+    if (source == null) {
+      _showSnackBar('这条还没同步好');
+      return;
+    }
+    setState(() {});
+    try {
+      await _novelAiRetryHelper.retry(
+        msgId: item.msgId,
+        userId: account.userId,
+        currentExtend: source.extend,
+        repository: ref.read(conversationRepositoryProvider),
+      );
+      if (!mounted) {
+        return;
+      }
+      await _conversationController?.syncMessagesFromServer();
+    } catch (error) {
+      if (mounted) {
+        _showSnackBar(HttpClient.instance.describeError(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {});
+      }
+    }
+  }
+
   /// 点喇叭：有沙盒文件就播。没有则等 [ChatAiSpeechHelper] 合成，完成后由本页播放。
   ///
   /// 合成请求不挂在本页上。离开聊天后请求继续写文件；再进来点同一条会接上同一次结果。
@@ -1116,6 +1181,9 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                               onSpeechTap: (message) {
                                 _bubbleMenuHelper.hide();
                                 unawaited(_playAiSpeech(message));
+                              },
+                              onTipsTap: (item) {
+                                unawaited(_retryImageWithNovelAi(item));
                               },
                               onRefresh: controller.syncMessagesFromServer,
                               onRetry: () {

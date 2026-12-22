@@ -77,6 +77,19 @@ class ConversationRepository {
     );
   }
 
+  /// 改一条已入库消息的 extend，例如把生图重试标记为已使用。
+  Future<void> updateMessageExtend({
+    required String userId,
+    required int msgId,
+    required String extend,
+  }) {
+    return _localDataSource.updateMessageExtend(
+      userId: userId,
+      msgId: msgId,
+      extend: extend,
+    );
+  }
+
   Future<int> getTotalUnreadCount(String userId) {
     return _localDataSource.getTotalUnreadCount(userId);
   }

@@ -1,4 +1,5 @@
 import 'package:all_flutter0709/app/theme/app_palette.dart';
+import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_novelai_retry_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_item.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_message_interaction.dart';
 import 'package:all_flutter0709/features/conversation/presentation/widgets/chat_ai_speech_icon.dart';
@@ -22,6 +23,7 @@ class ChatListItemWidget extends StatelessWidget {
     this.selectedMessageId,
     this.speechLoadingMessageId,
     this.onSpeechTap,
+    this.onTipsTap,
   });
 
   final ChatItem item;
@@ -30,6 +32,7 @@ class ChatListItemWidget extends StatelessWidget {
   final String? selectedMessageId;
   final String? speechLoadingMessageId;
   final ValueChanged<TextMessage>? onSpeechTap;
+  final ValueChanged<TipsItem>? onTipsTap;
 
   /// 气泡下方的引用条。已撤回的不能再点。
   Widget? _quoteOf(TextMessage item) {
@@ -51,7 +54,15 @@ class ChatListItemWidget extends StatelessWidget {
     return switch (item) {
       final TimeItem timeItem => _CenterLabel(label: timeItem.label),
       final RecallItem recallItem => _CenterLabel(label: recallItem.label),
-      final TipsItem tipsItem => _CenterLabel(label: tipsItem.label),
+      final TipsItem tipsItem => _CenterLabel(
+        label: tipsItem.label,
+        tappable: tipsItem.novelAiRetry,
+        busy: tipsItem.novelAiRetry &&
+            ChatNovelAiRetryHelper.isInFlight(tipsItem.msgId),
+        onTap: tipsItem.novelAiRetry && onTipsTap != null
+            ? () => onTipsTap!(tipsItem)
+            : null,
+      ),
       final TextMessage textItem => ChatMessageRow(
         item: textItem,
         actions: actions,
@@ -115,23 +126,40 @@ class ChatListItemWidget extends StatelessWidget {
 
 /// 水平居中的灰色提示，时间分隔和撤回共用。
 class _CenterLabel extends StatelessWidget {
-  const _CenterLabel({required this.label});
+  const _CenterLabel({
+    required this.label,
+    this.tappable = false,
+    this.busy = false,
+    this.onTap,
+  });
 
   final String label;
+  final bool tappable;
+  final bool busy;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      busy ? '正在用其他工具生图…' : label,
+      style: TextStyle(
+        color: tappable ? context.palette.primary : context.palette.secondaryText,
+        fontSize: 12,
+        height: 1.2,
+        decoration: tappable ? TextDecoration.underline : null,
+        decorationColor: context.palette.primary,
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
       child: Center(
-        child: Text(
-          label,
-          style: TextStyle(
-            color: context.palette.secondaryText,
-            fontSize: 12,
-            height: 1,
-          ),
-        ),
+        child: tappable
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: busy ? null : onTap,
+                child: text,
+              )
+            : text,
       ),
     );
   }

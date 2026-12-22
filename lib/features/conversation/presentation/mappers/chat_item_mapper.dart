@@ -58,6 +58,8 @@ ChatItem _mapMessage(
       return TipsItem(
         id: message.itemId,
         label: message.content.isEmpty ? '提醒' : message.content,
+        msgId: message.msgId,
+        novelAiRetry: message.isNovelAiRetry,
       );
     case ConversationMessageType.image:
       final imageSize = message.imageSize;

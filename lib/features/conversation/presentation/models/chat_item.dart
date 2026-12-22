@@ -21,11 +21,19 @@ final class RecallItem extends ChatItem {
 }
 
 /// 服务端下发的居中 tips，例如 AI 生图扣费提醒。
+/// [novelAiRetry] 为真时可以点击，用原提示词改走其他生图工具。
 final class TipsItem extends ChatItem {
-  const TipsItem({required this.id, required this.label});
+  const TipsItem({
+    required this.id,
+    required this.label,
+    this.msgId = 0,
+    this.novelAiRetry = false,
+  });
 
   final String id;
   final String label;
+  final int msgId;
+  final bool novelAiRetry;
 }
 
 /// 气泡左右方向。

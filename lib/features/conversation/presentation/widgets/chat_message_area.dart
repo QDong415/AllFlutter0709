@@ -30,6 +30,7 @@ class ChatMessageArea extends StatefulWidget {
     this.selectedMessageId,
     this.speechLoadingMessageId,
     this.onSpeechTap,
+    this.onTipsTap,
     this.appearingMessageId,
     this.flashingMessageId,
     this.flashRevision = 0,
@@ -61,6 +62,7 @@ class ChatMessageArea extends StatefulWidget {
   final String? selectedMessageId;
   final String? speechLoadingMessageId;
   final ValueChanged<TextMessage>? onSpeechTap;
+  final ValueChanged<TipsItem>? onTipsTap;
 
   /// 刚插入、需要播放入场动画的消息 id。
   final String? appearingMessageId;
@@ -238,6 +240,7 @@ class _ChatMessageAreaState extends State<ChatMessageArea> {
             selectedMessageId: widget.selectedMessageId,
             speechLoadingMessageId: widget.speechLoadingMessageId,
             onSpeechTap: widget.onSpeechTap,
+            onTipsTap: widget.onTipsTap,
             quoteScrollItemId: widget.quoteScrollItemId,
             quoteScrollKey: widget.quoteScrollKey,
             appearingMessageId:
