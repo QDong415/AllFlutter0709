@@ -115,6 +115,7 @@ class ChatQuote {
         final content = message.topicContent.trim();
         return content.isEmpty ? '[动态]' : clipPreview(content);
       case ConversationMessageType.tips:
+      case ConversationMessageType.bottle:
       case ConversationMessageType.recall:
       case ConversationMessageType.callAudio:
       case ConversationMessageType.callVideo:
@@ -291,6 +292,7 @@ class ChatQuote {
       case ConversationMessageType.voice:
       case ConversationMessageType.gift:
       case ConversationMessageType.tips:
+      case ConversationMessageType.bottle:
       case ConversationMessageType.recall:
       case ConversationMessageType.callAudio:
       case ConversationMessageType.callVideo:

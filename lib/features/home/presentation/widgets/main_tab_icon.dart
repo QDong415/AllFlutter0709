@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// 主 Tab 图标种类，和底栏四个入口一一对应。
+/// 主 Tab 图标种类，和底栏入口一一对应。
 enum MainTabIconKind {
   /// 动态
   topic,
+
+  /// 漂流瓶
+  bottle,
 
   /// 榜单
   rank,
@@ -17,7 +20,7 @@ enum MainTabIconKind {
 
 /// 主 Tab 图标。
 ///
-/// 四个图形共用 24 格、同一线宽、同一外接框（约 3.8–20.2），
+/// 各图形共用 24 格、同一线宽、同一外接框（约 3.8–20.2），
 /// 几何中心都在格子正中，避免 Material 字形光学尺寸和中心不一致。
 class MainTabIcon extends StatelessWidget {
   const MainTabIcon({super.key, required this.kind, this.filled = false});
@@ -66,6 +69,8 @@ class _MainTabIconPainter extends CustomPainter {
     switch (kind) {
       case MainTabIconKind.topic:
         _paintTopic(canvas, paint);
+      case MainTabIconKind.bottle:
+        _paintBottle(canvas, paint);
       case MainTabIconKind.rank:
         _paintRank(canvas, paint);
       case MainTabIconKind.conversation:
@@ -99,6 +104,41 @@ class _MainTabIconPainter extends CustomPainter {
         ..lineTo(14.3, 20.2),
       paint,
     );
+  }
+
+  void _paintBottle(Canvas canvas, Paint paint) {
+    canvas.save();
+    canvas.translate(12, 12);
+    canvas.rotate(-0.42);
+    canvas.translate(-12, -12);
+    final body = RRect.fromLTRBR(
+      8.1,
+      8.4,
+      15.9,
+      20.2,
+      const Radius.circular(3.4),
+    );
+    final neck = RRect.fromLTRBR(
+      10.15,
+      4.6,
+      13.85,
+      9.1,
+      const Radius.circular(1.1),
+    );
+    final cork = RRect.fromLTRBR(
+      10.35,
+      3.5,
+      13.65,
+      5.3,
+      const Radius.circular(0.7),
+    );
+    canvas.drawRRect(body, paint);
+    canvas.drawRRect(neck, paint);
+    if (!filled) {
+      canvas.drawLine(const Offset(9.3, 12.2), const Offset(14.7, 12.2), paint);
+    }
+    canvas.drawRRect(cork, paint);
+    canvas.restore();
   }
 
   void _paintRank(Canvas canvas, Paint paint) {

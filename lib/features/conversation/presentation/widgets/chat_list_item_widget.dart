@@ -1,4 +1,5 @@
 import 'package:all_flutter0709/app/theme/app_palette.dart';
+import 'package:all_flutter0709/features/bottle/presentation/widgets/bottle_notice_cell.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/chat_novelai_retry_helper.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_item.dart';
 import 'package:all_flutter0709/features/conversation/presentation/models/chat_message_interaction.dart';
@@ -62,6 +63,9 @@ class ChatListItemWidget extends StatelessWidget {
         onTap: tipsItem.novelAiRetry && onTipsTap != null
             ? () => onTipsTap!(tipsItem)
             : null,
+      ),
+      final BottleNoticeItem noticeItem => BottleNoticeCell(
+        noticeModel: noticeItem.noticeModel,
       ),
       final TextMessage textItem => ChatMessageRow(
         item: textItem,
@@ -142,6 +146,7 @@ class _CenterLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Text(
       busy ? '正在用其他工具生图…' : label,
+      textAlign: TextAlign.center,
       style: TextStyle(
         color: tappable ? context.palette.primary : context.palette.secondaryText,
         fontSize: 12,

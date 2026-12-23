@@ -136,6 +136,40 @@ class ConversationRepository {
     return _messageSyncService.syncPulledMessages(userId);
   }
 
+  /// 本地写入一条对方发来的文字。漂流瓶预览进聊天时使用，不请求服务器。
+  Future<void> insertLocalIncomingText({
+    required String userId,
+    required String peerUserId,
+    required String content,
+    String peerName = '',
+    String peerAvatar = '',
+  }) async {
+    final nowMillis = DateTime.now().millisecondsSinceEpoch;
+    final message = ConversationMessage(
+      msgId: 0,
+      clientMessageId: nowMillis,
+      conversationId: peerUserId,
+      otherUserId: peerUserId,
+      otherName: peerName,
+      otherPhoto: peerAvatar,
+      content: content,
+      createTimeSeconds: nowMillis ~/ 1000,
+      status: ConversationMessageStatus.sent,
+      type: 1,
+      messageType: ConversationMessageType.text,
+      filename: '',
+      extend: '',
+      isSender: false,
+      isRead: false,
+    );
+    await _localDataSource.insertMessage(userId, message);
+  }
+
+  /// 本地写入一条已组好的消息。匿名漂流瓶进聊天时使用。
+  Future<void> insertLocalMessage(String userId, ConversationMessage message) {
+    return _localDataSource.insertMessage(userId, message);
+  }
+
   Future<ConversationMessage> createPendingTextMessage({
     required AccountModel account,
     required String conversationId,

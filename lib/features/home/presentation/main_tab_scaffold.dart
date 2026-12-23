@@ -2,6 +2,7 @@ import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/app/theme/app_system_ui.dart';
 import 'package:all_flutter0709/core/account/account.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
+import 'package:all_flutter0709/features/bottle/presentation/models/bottle_weather.dart';
 import 'package:all_flutter0709/features/conversation/presentation/conversation_controller.dart';
 import 'package:all_flutter0709/features/home/presentation/widgets/main_tab_icon.dart';
 import 'package:all_flutter0709/features/mission/presentation/helpers/mission_sign_flow_helper.dart';
@@ -64,7 +65,25 @@ class _MainTabScaffoldState extends ConsumerState<MainTabScaffold> {
   @override
   void initState() {
     super.initState();
+    bottlePreviewWeatherNotifier.addListener(_onBottlePreviewWeather);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleDailySign());
+  }
+
+  @override
+  void dispose() {
+    bottlePreviewWeatherNotifier.removeListener(_onBottlePreviewWeather);
+    super.dispose();
+  }
+
+  void _onBottlePreviewWeather() {
+    if (!mounted) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
   }
 
   void _scheduleDailySign() {
@@ -94,10 +113,12 @@ class _MainTabScaffoldState extends ConsumerState<MainTabScaffold> {
     final controller = ref.read(conversationControllerProvider);
     final shellIndex = widget.navigationShell.currentIndex;
     final isRankTab = shellIndex == MainTabItem.rank.index;
-    // 榜单头是固定的浅色渐变，状态栏图标保持深色。导航栏仍跟随当前明暗。
-    final systemOverlay = isRankTab
+    final isBottleTab = shellIndex == MainTabItem.bottle.index;
+    final bottleDarkIcons = bottlePreviewWeatherNotifier.value.darkStatusIcons;
+    // 榜单头和漂流瓶浅色天空用深色状态栏图标；夜景改浅色。导航栏仍跟随当前明暗。
+    final systemOverlay = isRankTab || isBottleTab
         ? AppSystemUi.overlayStyleWithStatusBarIcons(
-            darkIcons: true,
+            darkIcons: isRankTab || bottleDarkIcons,
             navigationBar: palette.brightness,
           )
         : AppSystemUi.overlayForToolbar(palette.brightness);
@@ -111,6 +132,8 @@ class _MainTabScaffoldState extends ConsumerState<MainTabScaffold> {
         backgroundColor: palette.bodyBackground,
         statusBarStyle: GlassStatusBarStyle.none,
         extendBody: true,
+        // 首页输入框弹出键盘时，底部胶囊 Tab 留在原位，不被顶上去。
+        resizeToAvoidBottomInset: false,
         // 各 Tab 页自带 Material AppBar，顶部不做 glass edge fade。
         topEdgeFade: false,
         bottomEdgeFade: true,
@@ -157,7 +180,7 @@ class _MainTabScaffoldState extends ConsumerState<MainTabScaffold> {
                   horizontalPadding: _kTabBarHorizontalPadding,
                   verticalPadding: _kTabBarVerticalPadding,
                   // 图标行不要再内缩。默认左右各 4，文字按整行均分，
-                  // 第 1 个和第 4 个的中线会错开。
+                  // 两端 Tab 的中线会错开。
                   tabPadding: EdgeInsets.zero,
                   iconSize: _kTabIconSize,
                   iconLabelSpacing: _kTabIconLabelSpacing,
@@ -225,6 +248,7 @@ class _MainTabScaffoldState extends ConsumerState<MainTabScaffold> {
 /// 主 Tab 项。
 enum MainTabItem {
   topic(label: '动态', kind: MainTabIconKind.topic),
+  bottle(label: '漂流瓶', kind: MainTabIconKind.bottle),
   rank(label: '榜单', kind: MainTabIconKind.rank),
   conversation(label: '聊天', kind: MainTabIconKind.conversation),
   me(label: '我的', kind: MainTabIconKind.me);

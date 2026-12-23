@@ -426,6 +426,7 @@ class GetuiPushService extends ChangeNotifier {
         payload.containsKey('targetid') ||
         payload.containsKey('other_userid') ||
         payload.containsKey('chatId') ||
+        payload.containsKey('bottle_chat') ||
         payload.containsKey('type') ||
         payload.containsKey('dataid');
   }
@@ -641,6 +642,10 @@ class GetuiPushService extends ChangeNotifier {
   }
 
   String _readTargetId(Map<String, dynamic> payload) {
+    final bottleChat = payload['bottle_chat']?.toString().trim() ?? '';
+    if (bottleChat.isNotEmpty) {
+      return bottleChat;
+    }
     return payload['targetid']?.toString().trim() ??
         payload['chatId']?.toString().trim() ??
         payload['other_userid']?.toString().trim() ??

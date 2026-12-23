@@ -149,11 +149,7 @@ class _BubbleWithQuote extends StatelessWidget {
       crossAxisAlignment: alignEnd
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
-      children: [
-        bubble,
-        const SizedBox(height: 4),
-        quoteWidget,
-      ],
+      children: [bubble, const SizedBox(height: 4), quoteWidget],
     );
   }
 }
@@ -226,7 +222,9 @@ class _ChatAvatar extends StatelessWidget {
       child: SizedBox(
         width: ChatBubbleMetrics.avatarSize,
         height: ChatBubbleMetrics.avatarSize,
-        child: avatarUrl.isNotEmpty
+        child: avatarUrl.startsWith('assets/')
+            ? Image.asset(avatarUrl, fit: BoxFit.cover)
+            : avatarUrl.isNotEmpty
             ? CachedNetworkImage(
                 imageUrl: avatarUrl,
                 fit: BoxFit.cover,

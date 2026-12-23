@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:all_flutter0709/core/utils/value_util.dart';
+import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_avatar.dart';
+import 'package:all_flutter0709/features/bottle/presentation/models/bottle_notice_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_video_file_store.dart';
 import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
@@ -39,12 +41,19 @@ ChatItem _mapMessage(
   final direction = message.isSender
       ? MessageDirection.right
       : MessageDirection.left;
-  // 己方头像用当前账号；对方用 otherPhoto，空则回退会话头像。
+  // 己方头像由调用方传入；匿名瓶扔瓶人会传入匿名图。对方用 otherPhoto，空则回退会话头像。
   final avatarFileName = message.isSender
       ? myAvatar
       : (message.otherPhoto.isNotEmpty ? message.otherPhoto : peerAvatar);
-  final avatarUrl =
-      ValueUtil.getQiniuUrlByFileName(avatarFileName, thumbnail: true) ?? '';
+  final avatarUrl = !message.isSender && message.anonymousView
+      ? BottleAnonymousAvatar.assetOf(message.peerGender)
+      : (BottleAnonymousAvatar.isAssetPath(avatarFileName)
+            ? avatarFileName
+            : (ValueUtil.getQiniuUrlByFileName(
+                    avatarFileName,
+                    thumbnail: true,
+                  ) ??
+                  ''));
   final deliveryStatus = switch (message.status) {
     ConversationMessageStatus.sending => MessageDeliveryStatus.sending,
     ConversationMessageStatus.failed => MessageDeliveryStatus.failed,
@@ -60,6 +69,11 @@ ChatItem _mapMessage(
         label: message.content.isEmpty ? '提醒' : message.content,
         msgId: message.msgId,
         novelAiRetry: message.isNovelAiRetry,
+      );
+    case ConversationMessageType.bottle:
+      return BottleNoticeItem(
+        id: message.itemId,
+        noticeModel: BottleNoticeModel.fromMessage(message),
       );
     case ConversationMessageType.image:
       final imageSize = message.imageSize;

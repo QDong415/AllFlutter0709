@@ -11,6 +11,9 @@ import 'package:all_flutter0709/core/utils/value_util.dart';
 import 'package:all_flutter0709/core/emoji/qq_emoji_catalog.dart';
 import 'package:all_flutter0709/core/account/user_type.dart';
 import 'package:all_flutter0709/core/push/chat_push_log.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_chat_id.dart';
+import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_avatar.dart';
+import 'package:all_flutter0709/features/bottle/presentation/widgets/bottle_chat_background.dart';
 import 'package:all_flutter0709/features/conversation/data/conversation_repository.dart';
 import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
@@ -111,12 +114,95 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
         return item.name.trim();
       }
     }
-    return '用户${widget.chatId}';
+    if (_anonymousPickerView) {
+      return '匿名漂流瓶';
+    }
+    return '用户$_peerUserId';
   }
 
-  String get _peerAvatar => widget.initialPeerAvatar?.trim() ?? '';
+  String get _peerAvatar {
+    if (_anonymousPickerView) {
+      return BottleAnonymousAvatar.assetOf(_resolvedPeerGender);
+    }
+    final routedAvatar = widget.initialPeerAvatar?.trim() ?? '';
+    if (routedAvatar.isNotEmpty) {
+      return routedAvatar;
+    }
+    final conversationList =
+        _conversationController?.conversationsState.value ??
+        const <ConversationSummary>[];
+    for (final item in conversationList) {
+      if (item.conversationId == widget.chatId &&
+          item.avatar.trim().isNotEmpty) {
+        return item.avatar.trim();
+      }
+    }
+    return '';
+  }
 
   int get _peerUserType => widget.initialPeerUserType ?? 0;
+
+  /// 普通私聊就是 chatId；漂流瓶会话从 bottle_{bid}_{userid} 解析对方。
+  String get _peerUserId => BottleChatId.peerUserIdOf(widget.chatId);
+
+  ConversationSummary? get _conversationSummary {
+    final conversationList =
+        _conversationController?.conversationsState.value ??
+        const <ConversationSummary>[];
+    for (final item in conversationList) {
+      if (item.conversationId == widget.chatId) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /// 扔出匿名瓶的人：自己发出的消息用匿名头像。
+  bool get _anonymousThrowerView {
+    return BottleChatId.isBottle(widget.chatId) && !_anonymousPickerView;
+  }
+
+  /// 当前账号在这条会话里展示的自己头像。
+  String _displayMyAvatar() {
+    final accountModel = ref.read(accountProvider);
+    return BottleAnonymousAvatar.selfAvatarOf(
+      anonymousThrowerView: _anonymousThrowerView,
+      gender: accountModel?.gender ?? 0,
+      realAvatar: accountModel?.avatar ?? '',
+    );
+  }
+
+  /// 捞到匿名瓶的人：不能看主页、不能送礼。
+  bool get _anonymousPickerView {
+    if (!BottleChatId.isBottle(widget.chatId)) {
+      return false;
+    }
+    if (_conversationSummary?.anonymousView == true) {
+      return true;
+    }
+    final routedName = widget.initialPeerName?.trim() ?? '';
+    if (routedName.startsWith('匿名漂流瓶')) {
+      return true;
+    }
+    final messageList = _currentMessages();
+    return messageList.any((message) => message.anonymousView);
+  }
+
+  int get _resolvedPeerGender {
+    if (_peerGender != 0) {
+      return _peerGender;
+    }
+    final summaryGender = _conversationSummary?.peerGender ?? 0;
+    if (summaryGender != 0) {
+      return summaryGender;
+    }
+    for (final message in _currentMessages()) {
+      if (message.peerGender != 0) {
+        return message.peerGender;
+      }
+    }
+    return 0;
+  }
 
   bool get _peerIsAi => UserType.isAi(_peerUserType);
 
@@ -125,7 +211,8 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   String? _speechLoadingId;
   bool _speechBusy = false;
   final ChatAiSpeechHelper _aiSpeechHelper = const ChatAiSpeechHelper();
-  final ChatNovelAiRetryHelper _novelAiRetryHelper = const ChatNovelAiRetryHelper();
+  final ChatNovelAiRetryHelper _novelAiRetryHelper =
+      const ChatNovelAiRetryHelper();
   int _peerGender = 0;
 
   /// 下一条文字要带上的引用。发图片或语音不会清掉。
@@ -303,10 +390,13 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
 
   /// 打开对方个人主页。主页展示昵称，不用备注。
   void _openPeerProfile() {
+    if (_anonymousPickerView) {
+      return;
+    }
     _resetInputState();
     openUserDetailPage(
       context,
-      userId: widget.chatId,
+      userId: _peerUserId,
       name: _peerName,
       avatar: _peerAvatar,
       userType: _peerUserType,
@@ -363,7 +453,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     }
     final itemList = buildChatItems(
       messageList,
-      myAvatar: account.avatar,
+      myAvatar: _displayMyAvatar(),
       peerAvatar: _peerAvatar,
     );
     if (target.isImage) {
@@ -547,9 +637,16 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     if (_peerIsAi) {
       return;
     }
+    if (_anonymousPickerView) {
+      final gender = _resolvedPeerGender;
+      if (gender != 0 && mounted) {
+        setState(() => _peerGender = gender);
+      }
+      return;
+    }
     try {
       final profile = await const UserRepository().getUserProfile(
-        toUserId: widget.chatId,
+        toUserId: _peerUserId,
       );
       if (!mounted) {
         return;
@@ -639,20 +736,24 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
       return;
     }
     final selfId = ref.read(accountProvider)?.userId;
-    if (selfId != null && selfId == widget.chatId) {
+    if (_anonymousPickerView) {
+      return;
+    }
+    if (selfId != null && selfId == _peerUserId) {
       AppToast.show(context, '不能给自己送礼');
       return;
     }
     _panelHelper.hidePanel();
     await showGiftSheet(
       context,
-      toUserId: widget.chatId,
+      toUserId: _peerUserId,
       type: 4,
       chat: GiftChatContext(
         peerName: _peerName,
         peerAvatar: _peerAvatar,
         peerUserType: _peerUserType,
         peerGender: _peerGender,
+        conversationId: widget.chatId,
       ),
       onCombo: (giftModel, count) {
         if (!mounted) {
@@ -672,7 +773,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   void _onGiftSendEvent(GiftSendEvent event) {
     if (!mounted ||
         event.command.type != 4 ||
-        event.command.toUserId != widget.chatId) {
+        event.command.toUserId != _peerUserId) {
       return;
     }
     if (!event.isSuccess) {
@@ -701,7 +802,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     if (!_peerIsAi) {
       if (!await applyVipSendEvaluation(
         context,
-        _vipChatGuard.beforePickImage(account, peerUserId: widget.chatId),
+        _vipChatGuard.beforePickImage(account, peerUserId: _peerUserId),
       )) {
         return;
       }
@@ -968,7 +1069,8 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     if (account == null) {
       return;
     }
-    final messages = _conversationController
+    final messages =
+        _conversationController
             ?.messagesListenableOf(widget.chatId)
             .value
             .asData
@@ -1113,11 +1215,15 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.read(conversationControllerProvider);
-    final myAvatar = ref.watch(accountProvider)?.avatar ?? '';
+    ref.watch(accountProvider);
+    final myAvatar = _displayMyAvatar();
     final messagesListenable = controller.messagesListenableOf(widget.chatId);
     final conversationName = ref
         .watch(userRemarkStoreProvider)
-        .displayName(userId: widget.chatId, nickname: _peerName);
+        .displayName(
+          userId: _anonymousPickerView ? widget.chatId : _peerUserId,
+          nickname: _peerName,
+        );
 
     // Android 系统返回：键盘还在、自定义面板、录音或气泡菜单开着时先收起。
     return PopScope(
@@ -1142,6 +1248,8 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
           aiTypingHelper: _aiTypingHelper,
           onLeadingPressed: () => Navigator.of(context).pop(),
           onPeerPressed: _openPeerProfile,
+          showPeerAction: !_anonymousPickerView,
+          isBottleChat: BottleChatId.isBottle(widget.chatId),
         ),
         body: Stack(
           key: _bubbleMenuHelper.overlayStackKey,
@@ -1151,6 +1259,8 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                 Expanded(
                   child: Stack(
                     children: [
+                      if (BottleChatId.isBottle(widget.chatId))
+                        const Positioned.fill(child: BottleChatBackground()),
                       Positioned.fill(
                         child: NotificationListener<ScrollEndNotification>(
                           onNotification: (notification) {
@@ -1219,6 +1329,9 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                                   );
                                   return;
                                 }
+                                if (_anonymousPickerView) {
+                                  return;
+                                }
                                 _openPeerProfile();
                               },
                             ),
@@ -1232,7 +1345,9 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                           right: 0,
                           child: IgnorePointer(
                             child: ColoredBox(
-                              color: context.palette.chatBackground,
+                              color: BottleChatId.isBottle(widget.chatId)
+                                  ? Colors.transparent
+                                  : context.palette.chatBackground,
                               child: const Padding(
                                 padding: EdgeInsets.symmetric(vertical: 14),
                                 child: Center(
@@ -1290,6 +1405,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                   onSendGift: () {
                     unawaited(_sendGift());
                   },
+                  showGift: !_anonymousPickerView,
                   onEmojiTap: _insertEmoji,
                   onEmojiDelete: _deleteEmoji,
                 ),

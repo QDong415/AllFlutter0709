@@ -22,7 +22,9 @@ final giftSendCoordinatorProvider = Provider<GiftSendCoordinator>((ref) {
       return ref
           .read(conversationControllerProvider)
           .sendGiftMessage(
-            conversationId: command.toUserId,
+            conversationId: (chat.conversationId?.trim().isNotEmpty ?? false)
+                ? chat.conversationId!.trim()
+                : command.toUserId,
             giftId: result.giftModel.giftId,
             title: result.giftModel.title,
             picture: result.giftModel.picture,
@@ -195,12 +197,16 @@ class GiftChatContext {
     this.peerAvatar = '',
     this.peerUserType = 0,
     this.peerGender = 0,
+    this.conversationId,
   });
 
   final String peerName;
   final String peerAvatar;
   final int peerUserType;
   final int peerGender;
+
+  /// 礼物消息写入的会话 id。漂流瓶独立会话时与对方 userid 不同。
+  final String? conversationId;
 }
 
 class GiftSendEvent {

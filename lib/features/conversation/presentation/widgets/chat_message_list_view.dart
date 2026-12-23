@@ -161,6 +161,7 @@ class ChatMessageListView extends StatelessWidget {
       TimeItem() => ValueKey('time_$index'),
       RecallItem(:final id) => ValueKey('recall_$id'),
       TipsItem(:final id) => ValueKey('tips_$id'),
+      BottleNoticeItem(:final id) => ValueKey('bottle_$id'),
       MessageItem(:final id) =>
         quoteScrollItemId == id && quoteScrollKey != null
             ? quoteScrollKey!

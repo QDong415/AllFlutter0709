@@ -12,6 +12,8 @@ class ConversationSummary {
     required this.unreadCount,
     required this.type,
     this.userType = UserType.human,
+    this.anonymousView = false,
+    this.peerGender = 0,
   });
 
   final String conversationId;
@@ -26,8 +28,17 @@ class ConversationSummary {
   /// 对方账号类型：0 真人 / 1 AI。
   final int userType;
 
+  /// 当前用户是匿名瓶的捞瓶人。
+  final bool anonymousView;
+
+  /// 对方性别：1 男 / 2 女 / 0 未知。
+  final int peerGender;
+
   /// 是否为 AI 会话对方。
   bool get isAi => UserType.isAi(userType);
+
+  /// 是否为匿名漂流瓶独立会话。
+  bool get isBottleChat => conversationId.startsWith('bottle_');
 
   DateTime get latestTime =>
       DateTime.fromMillisecondsSinceEpoch(latestTimeSeconds * 1000);
@@ -42,6 +53,8 @@ class ConversationSummary {
     int? unreadCount,
     int? type,
     int? userType,
+    bool? anonymousView,
+    int? peerGender,
   }) {
     return ConversationSummary(
       conversationId: conversationId ?? this.conversationId,
@@ -53,6 +66,8 @@ class ConversationSummary {
       unreadCount: unreadCount ?? this.unreadCount,
       type: type ?? this.type,
       userType: userType ?? this.userType,
+      anonymousView: anonymousView ?? this.anonymousView,
+      peerGender: peerGender ?? this.peerGender,
     );
   }
 }

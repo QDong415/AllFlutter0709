@@ -14,6 +14,7 @@ import 'package:all_flutter0709/features/conversation/data/chat_image_file_store
 import 'package:all_flutter0709/features/conversation/data/chat_video_file_store.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_daily_send_store.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_local_data_source.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_chat_id.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
@@ -58,7 +59,7 @@ class ChatMessageDeliveryService {
       msgId: 0,
       clientMessageId: _nextClientMessageId(),
       conversationId: conversationId,
-      otherUserId: conversationId,
+      otherUserId: BottleChatId.peerUserIdOf(conversationId),
       otherName: peerName,
       otherPhoto: peerAvatar,
       content: text,
@@ -132,7 +133,7 @@ class ChatMessageDeliveryService {
       msgId: 0,
       clientMessageId: _nextClientMessageId(),
       conversationId: conversationId,
-      otherUserId: conversationId,
+      otherUserId: BottleChatId.peerUserIdOf(conversationId),
       otherName: peerName,
       otherPhoto: peerAvatar,
       content: '[图片消息]',
@@ -342,7 +343,7 @@ class ChatMessageDeliveryService {
       msgId: 0,
       clientMessageId: _nextClientMessageId(),
       conversationId: conversationId,
-      otherUserId: conversationId,
+      otherUserId: BottleChatId.peerUserIdOf(conversationId),
       otherName: peerName,
       otherPhoto: peerAvatar,
       content: '[视频]',
@@ -523,7 +524,7 @@ class ChatMessageDeliveryService {
       msgId: 0,
       clientMessageId: _nextClientMessageId(),
       conversationId: conversationId,
-      otherUserId: conversationId,
+      otherUserId: BottleChatId.peerUserIdOf(conversationId),
       otherName: peerName,
       otherPhoto: peerAvatar,
       content: '[语音消息]',
@@ -561,7 +562,7 @@ class ChatMessageDeliveryService {
       msgId: 0,
       clientMessageId: _nextClientMessageId(),
       conversationId: conversationId,
-      otherUserId: conversationId,
+      otherUserId: BottleChatId.peerUserIdOf(conversationId),
       otherName: peerName,
       otherPhoto: peerAvatar,
       content: content,
@@ -606,7 +607,7 @@ class ChatMessageDeliveryService {
       msgId: 0,
       clientMessageId: _nextClientMessageId(),
       conversationId: conversationId,
-      otherUserId: conversationId,
+      otherUserId: BottleChatId.peerUserIdOf(conversationId),
       otherName: peerName,
       otherPhoto: peerAvatar,
       content: preview,
@@ -794,27 +795,42 @@ class ChatMessageDeliveryService {
     String userId,
     ConversationMessage message,
   ) async {
-    await _localDataSource.insertMessage(userId, message);
+    var pending = message;
+    if (BottleChatId.isBottle(message.conversationId)) {
+      final flags = await _localDataSource.conversationFlags(
+        userId,
+        message.conversationId,
+      );
+      pending = message.copyWith(
+        anonymousView: flags.anonymousView,
+        peerGender: flags.peerGender,
+      );
+    }
+    await _localDataSource.insertMessage(userId, pending);
     final saved = await _localDataSource.findMessageByClientId(
       userId,
-      message.clientMessageId,
+      pending.clientMessageId,
     );
-    return saved ?? message;
+    return saved ?? pending;
   }
 
   Future<int> _sendChatMessage({
     required AccountModel account,
     required ConversationMessage message,
   }) async {
+    final peerUserId = BottleChatId.peerUserIdOf(message.conversationId);
+    final bottleChat = BottleChatId.isBottle(message.conversationId)
+        ? message.conversationId
+        : '';
     ChatSendLog.d(
-      'chat/send targetId=${message.conversationId} '
+      'chat/send targetId=$peerUserId bottleChat=$bottleChat '
       'type=${message.type} subtype=${message.messageType.subtype} '
       'filename=${message.filename} extend=${message.extend}',
     );
     final response = await HttpClient.instance.post(
       _messageSendApi,
       data: {
-        'targetid': message.conversationId,
+        'targetid': peerUserId,
         'content': message.content,
         'type': '${message.type}',
         'subtype': '${message.messageType.subtype}',
@@ -822,6 +838,7 @@ class ChatMessageDeliveryService {
         'extend': message.extend,
         'username': account.name,
         'client_messageid': message.clientMessageId,
+        if (bottleChat.isNotEmpty) 'bottle_chat': bottleChat,
       },
     );
     final json = response.data;

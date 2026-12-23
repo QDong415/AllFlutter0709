@@ -8,6 +8,7 @@ abstract final class AppRoutes {
   static const topicDetail = 'detail/:tid';
   static const topicSubmit = 'submit';
   static const topicUserSelect = 'user-select';
+  static const bottle = '/bottle';
   static const rank = '/rank';
   static const rankHelp = '/rank/help';
   static const aiCreate = '/ai/create';

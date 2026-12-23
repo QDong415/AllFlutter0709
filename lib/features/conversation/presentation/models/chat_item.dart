@@ -1,3 +1,4 @@
+import 'package:all_flutter0709/features/bottle/presentation/models/bottle_notice_model.dart';
 import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 
 /// 聊天列表展示项：时间 tips 或一条消息。
@@ -34,6 +35,14 @@ final class TipsItem extends ChatItem {
   final String label;
   final int msgId;
   final bool novelAiRetry;
+}
+
+/// 漂流瓶打开提示。居中卡片，不是左右气泡。
+final class BottleNoticeItem extends ChatItem {
+  const BottleNoticeItem({required this.id, required this.noticeModel});
+
+  final String id;
+  final BottleNoticeModel noticeModel;
 }
 
 /// 气泡左右方向。

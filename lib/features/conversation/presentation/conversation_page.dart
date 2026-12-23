@@ -134,10 +134,14 @@ class ConversationPage extends ConsumerWidget {
                             }
                             final item =
                                 conversations[index - _remindEntries.length];
-                            final displayName = remarkStore.displayName(
-                              userId: item.conversationId,
-                              nickname: item.name,
-                            );
+                            final displayName = item.anonymousView
+                                ? item.name
+                                : remarkStore.displayName(
+                                    userId: item.isBottleChat
+                                        ? item.otherUserId
+                                        : item.conversationId,
+                                    nickname: item.name,
+                                  );
                             return ConversationListItem(
                               key: ValueKey(item.conversationId),
                               summaryModel: item.copyWith(name: displayName),

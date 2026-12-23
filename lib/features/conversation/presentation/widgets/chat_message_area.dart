@@ -143,6 +143,7 @@ class _ChatMessageAreaState extends State<ChatMessageArea> {
           !message.isSender &&
           !message.isRecall &&
           !message.isTips &&
+          !message.isBottleNotice &&
           previousNewestMessage != null &&
           _compareOrder(message, previousNewestMessage) > 0) {
         newestIncoming = message;

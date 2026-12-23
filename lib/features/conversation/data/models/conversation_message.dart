@@ -20,6 +20,9 @@ enum ConversationMessageType {
 
   /// 聊天视频。气泡只展示封面，点开再播放。
   video(7),
+
+  /// 漂流瓶居中提示卡片。展示字段在 extend。
+  bottle(8),
   callAudio(10),
   callVideo(11),
 
@@ -76,6 +79,8 @@ class ConversationMessage {
     this.localFilePath = '',
     this.uploadProgress = 0,
     this.otherUserType = UserType.human,
+    this.anonymousView = false,
+    this.peerGender = 0,
   });
 
   final int? localId;
@@ -102,6 +107,12 @@ class ConversationMessage {
   /// 对方账号类型：0 真人 / 1 AI。
   final int otherUserType;
 
+  /// 当前用户是匿名瓶的捞瓶人，界面不能展示对方真名和头像。
+  final bool anonymousView;
+
+  /// 对方性别：1 男 / 2 女 / 0 未知。匿名头像按这个选。
+  final int peerGender;
+
   Map<String, dynamic>? _extendMapCache;
   var _extendMapReady = false;
   ChatQuote? _quoteCache;
@@ -118,6 +129,9 @@ class ConversationMessage {
 
   /// 是否为居中 tips。
   bool get isTips => messageType == ConversationMessageType.tips;
+
+  /// 是否为漂流瓶提示卡片。
+  bool get isBottleNotice => messageType == ConversationMessageType.bottle;
 
   /// 生图失败后的付费重试入口。用过之后 extend.used=1，不再可点。
   bool get isNovelAiRetry {
@@ -522,6 +536,7 @@ class ConversationMessage {
       case ConversationMessageType.topic:
         return content.isEmpty ? '[动态]' : content;
       case ConversationMessageType.tips:
+      case ConversationMessageType.bottle:
         return content;
       case ConversationMessageType.callAudio:
         return '[语音通话]';
@@ -554,6 +569,8 @@ class ConversationMessage {
     String? localFilePath,
     int? uploadProgress,
     int? otherUserType,
+    bool? anonymousView,
+    int? peerGender,
   }) {
     return ConversationMessage(
       localId: localId ?? this.localId,
@@ -575,6 +592,8 @@ class ConversationMessage {
       localFilePath: localFilePath ?? this.localFilePath,
       uploadProgress: uploadProgress ?? this.uploadProgress,
       otherUserType: otherUserType ?? this.otherUserType,
+      anonymousView: anonymousView ?? this.anonymousView,
+      peerGender: peerGender ?? this.peerGender,
     );
   }
 
@@ -600,6 +619,8 @@ class ConversationMessage {
       'local_file_path': localFilePath,
       'upload_progress': uploadProgress,
       'other_user_type': otherUserType,
+      'anonymous_view': anonymousView ? 1 : 0,
+      'peer_gender': peerGender,
     };
   }
 
@@ -626,6 +647,8 @@ class ConversationMessage {
       localFilePath: _readString(map['local_file_path']),
       uploadProgress: _readInt(map['upload_progress']),
       otherUserType: UserType.parse(map['other_user_type']),
+      anonymousView: _readInt(map['anonymous_view']) == 1,
+      peerGender: _readInt(map['peer_gender']),
     );
   }
 
@@ -634,6 +657,7 @@ class ConversationMessage {
     final subtype = _readInt(json['subtype'], fallback: 1);
     final otherUserId = _readString(json['other_userid']);
     final targetId = _readString(json['targetid']);
+    final bottleChat = _readString(json['bottle_chat']);
     final rawExtend = _readString(json['extend']);
     final extend = subtype == ConversationMessageType.voice.subtype
         ? stripIncomingVoiceHadPlay(rawExtend)
@@ -641,9 +665,9 @@ class ConversationMessage {
     return ConversationMessage(
       msgId: _readInt(json['msgid']),
       clientMessageId: _readInt(json['client_messageid']),
-      conversationId: type == 1 && otherUserId.isNotEmpty
-          ? otherUserId
-          : targetId,
+      conversationId: bottleChat.isNotEmpty
+          ? bottleChat
+          : (type == 1 && otherUserId.isNotEmpty ? otherUserId : targetId),
       otherUserId: otherUserId,
       otherName: _readString(json['other_name']),
       otherPhoto: _readString(json['other_photo']),
@@ -657,6 +681,8 @@ class ConversationMessage {
       isSender: false,
       isRead: false,
       otherUserType: UserType.parse(json['other_user_type']),
+      anonymousView: _readInt(json['anonymous_view']) == 1,
+      peerGender: _readInt(json['other_gender']),
     );
   }
 

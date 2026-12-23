@@ -10,7 +10,7 @@ class ChatLocalDataSource {
   ChatLocalDataSource();
 
   static const _databaseName = 'conversation.db';
-  static const _databaseVersion = 4;
+  static const _databaseVersion = 5;
   static const _chatTable = 'chat';
   static const _messagePageSize = 50;
 
@@ -49,7 +49,9 @@ class ChatLocalDataSource {
             issender INTEGER NOT NULL,
             hadread INTEGER NOT NULL,
             local_file_path TEXT DEFAULT '',
-            upload_progress INTEGER DEFAULT 0
+            upload_progress INTEGER DEFAULT 0,
+            anonymous_view INTEGER DEFAULT 0,
+            peer_gender INTEGER DEFAULT 0
           )
         ''');
         await db.execute(
@@ -77,6 +79,14 @@ class ChatLocalDataSource {
         if (oldVersion < 4) {
           await db.execute(
             'CREATE INDEX idx_chat_user_target_time_dbid ON $_chatTable(userid, targetid, create_time, dbid)',
+          );
+        }
+        if (oldVersion < 5) {
+          await db.execute(
+            'ALTER TABLE $_chatTable ADD COLUMN anonymous_view INTEGER DEFAULT 0',
+          );
+          await db.execute(
+            'ALTER TABLE $_chatTable ADD COLUMN peer_gender INTEGER DEFAULT 0',
           );
         }
       },
@@ -156,6 +166,8 @@ class ChatLocalDataSource {
           unreadCount: unreadCount,
           type: _readInt(row['type'], fallback: 1),
           userType: _readInt(row['other_user_type']),
+          anonymousView: _readInt(row['anonymous_view']) == 1,
+          peerGender: _readInt(row['peer_gender']),
         ),
       );
     }
@@ -211,6 +223,29 @@ class ChatLocalDataSource {
       [userId, conversationId],
     );
     return _readCount(result);
+  }
+
+  /// 当前会话已落库消息上的匿名标记和对方性别。没有记录时都为默认值。
+  Future<({bool anonymousView, int peerGender})> conversationFlags(
+    String userId,
+    String conversationId,
+  ) async {
+    final db = await database;
+    final rows = await db.query(
+      _chatTable,
+      columns: const ['anonymous_view', 'peer_gender'],
+      where: 'userid = ? AND targetid = ?',
+      whereArgs: [userId, conversationId],
+      orderBy: 'dbid DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      return (anonymousView: false, peerGender: 0);
+    }
+    return (
+      anonymousView: _readInt(rows.first['anonymous_view']) == 1,
+      peerGender: _readInt(rows.first['peer_gender']),
+    );
   }
 
   Future<void> insertMessage(String userId, ConversationMessage message) async {

@@ -1,6 +1,7 @@
 import 'package:all_flutter0709/app/router/app_routes.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
 import 'package:all_flutter0709/features/ai/presentation/ai_creation_page.dart';
+import 'package:all_flutter0709/features/bottle/presentation/bottle_page.dart';
 import 'package:all_flutter0709/features/gift/presentation/gift_sender_page.dart';
 import 'package:all_flutter0709/features/gift/presentation/rank_help_page.dart';
 import 'package:all_flutter0709/features/gift/presentation/rank_page.dart';
@@ -213,6 +214,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     builder: (context, state) => const TopicUserSelectPage(),
                   ),
                 ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            observers: <NavigatorObserver>[
+              GiftNotifyShellGate.instance.createBranchObserver(),
+            ],
+            routes: [
+              GoRoute(
+                path: AppRoutes.bottle,
+                pageBuilder: (context, state) =>
+                    const NoTransitionPage(child: BottlePage()),
               ),
             ],
           ),

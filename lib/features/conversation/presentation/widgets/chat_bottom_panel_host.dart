@@ -16,6 +16,7 @@ class ChatBottomPanelHost extends StatelessWidget {
     required this.onSendGift,
     required this.onEmojiTap,
     required this.onEmojiDelete,
+    this.showGift = true,
   });
 
   final ChatBottomPanelContainerController<ChatPanelType> controller;
@@ -26,6 +27,7 @@ class ChatBottomPanelHost extends StatelessWidget {
   final VoidCallback onSendGift;
   final ValueChanged<String> onEmojiTap;
   final VoidCallback onEmojiDelete;
+  final bool showGift;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +57,7 @@ class ChatBottomPanelHost extends StatelessWidget {
               child: ChatFuncPanel(
                 onSendImage: onSendImage,
                 onSendGift: onSendGift,
+                showGift: showGift,
               ),
             );
           case ChatPanelType.none:
