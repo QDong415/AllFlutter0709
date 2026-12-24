@@ -27,8 +27,12 @@ abstract final class NativeApis {
   /// 学习用：让原生同时通过 MethodChannel.emit 与 EventChannel 推一条事件。
   static const emitDemo = 'emitDemo';
 
-  /// iOS 个推在线透传到达后台时，展示本地通知。
+  /// 个推在线透传到达后台时，展示本地通知。
   static const showGetuiOnlineNotification = 'showGetuiOnlineNotification';
+
+  /// Android：取出并清空用户点击本地通知时留下的 payload。
+  static const consumeGetuiLocalNotificationClick =
+      'consumeGetuiLocalNotificationClick';
 
   /// iOS App Store 店面国家/地区码（如 CHN、USA）。
   static const getAppStoreCountryCode = 'getAppStoreCountryCode';
@@ -41,4 +45,7 @@ abstract final class NativeApis {
 abstract final class NativeEventNames {
   /// 学习示例事件。
   static const demoTick = 'demo.tick';
+
+  /// Android 用户点击了个推在线透传补出来的本地通知。
+  static const getuiLocalNotificationClick = 'push.localNotificationClick';
 }

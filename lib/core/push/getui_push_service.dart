@@ -8,6 +8,9 @@ import 'package:all_flutter0709/core/account/account.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
 import 'package:all_flutter0709/core/account/account_repository.dart';
 import 'package:all_flutter0709/core/bridge/native_bridge.dart';
+import 'package:all_flutter0709/core/bridge/native_event_model.dart';
+import 'package:all_flutter0709/core/bridge/native_events.dart';
+import 'package:all_flutter0709/core/bridge/native_methods.dart';
 import 'package:all_flutter0709/core/push/chat_push_log.dart';
 import 'package:all_flutter0709/core/push/getui_push_config.dart';
 import 'package:all_flutter0709/features/conversation/data/conversation_repository.dart';
@@ -65,6 +68,7 @@ class GetuiPushService extends ChangeNotifier {
 
   final Ref _ref;
   final Getuiflut _plugin = Getuiflut();
+  StreamSubscription<NativeEventModel>? _localNotificationClickSubscription;
 
   bool _initialized = false;
 
@@ -100,6 +104,7 @@ class GetuiPushService extends ChangeNotifier {
     }
     _initialized = true;
     _appendLog('开始初始化个推');
+    _listenAndroidLocalNotificationClick();
 
     // 原生 SDK 事件 → 本类私有方法
     _plugin.addEventHandler(
@@ -149,6 +154,7 @@ class GetuiPushService extends ChangeNotifier {
     );
     // 冷启动可能读到静默推送或上次通知，只同步消息，不切 Tab。
     unawaited(_readLaunchNotification());
+    unawaited(_consumeAndroidLocalNotificationClick());
     unawaited(_enableClickNavigationLater());
     // CID：本地缓存先用上，再向 SDK 主动问一次
     unawaited(syncCachedClientId());
@@ -195,23 +201,26 @@ class GetuiPushService extends ChangeNotifier {
     await _navigateFromPushData(message, fromClick: true);
   }
 
-  /// iOS 透传：拉消息；有 taskId/messageId 时回执。
+  /// 透传：拉消息；有 taskId/messageId 时回执。
   ///
-  /// App 在后台但仍在线时，系统不会出 APNs，通过自有 MethodChannel
-  /// 请求 iOS 补一条本地通知。
+  /// App 在后台但仍在线时，系统不会自动出通知栏，通过自有 MethodChannel
+  /// 请求原生补一条本地通知。
   Future<dynamic> _onReceivePayload(Map<String, dynamic> message) async {
     _captureRawEvent('onReceivePayload', message);
-    await _showIosOnlineNotificationIfNeeded(message);
+    await _showOnlineNotificationIfNeeded(message);
     await _handlePayloadCandidate(message, fromClick: false);
     _sendFeedbackIfPossible(message);
   }
 
-  Future<void> _showIosOnlineNotificationIfNeeded(
+  Future<void> _showOnlineNotificationIfNeeded(
     Map<String, dynamic> message,
   ) async {
-    if (!Platform.isIOS ||
-        !_readPushBool(message['fromGetui']) ||
-        _readPushBool(message['offLine'])) {
+    if (Platform.isIOS) {
+      if (!_readPushBool(message['fromGetui']) ||
+          _readPushBool(message['offLine'])) {
+        return;
+      }
+    } else if (!Platform.isAndroid) {
       return;
     }
 
@@ -232,11 +241,57 @@ class GetuiPushService extends ChangeNotifier {
         soundEnabled: businessPayloadMap?['slience']?.toString() != '1',
       );
       if (shown) {
-        _appendLog('iOS 在线透传已补本地通知');
+        _appendLog('在线透传已补本地通知');
       }
     } catch (error) {
-      _appendLog('iOS 在线透传本地通知失败: $error');
+      _appendLog('在线透传本地通知失败: $error');
     }
+  }
+
+  void _listenAndroidLocalNotificationClick() {
+    if (!Platform.isAndroid) {
+      return;
+    }
+    _localNotificationClickSubscription ??= NativeEvents.instance.methodEmits
+        .listen((eventModel) {
+          if (eventModel.event !=
+              NativeEventNames.getuiLocalNotificationClick) {
+            return;
+          }
+          unawaited(_consumeAndroidLocalNotificationClick());
+        });
+  }
+
+  /// 用户点击 Android 本地通知后：拉消息，并跳到对应会话。
+  Future<void> _consumeAndroidLocalNotificationClick() async {
+    if (!Platform.isAndroid) {
+      return;
+    }
+    try {
+      final clickPayloadMap = await NativeBridge.instance
+          .consumeGetuiLocalNotificationClick();
+      if (clickPayloadMap == null) {
+        return;
+      }
+      _captureRawEvent('localNotificationClick', clickPayloadMap);
+      final businessPayloadMap = _extractBusinessPayload(clickPayloadMap);
+      if (businessPayloadMap == null) {
+        _appendLog('本地通知点击 payload 解析失败，停止导航');
+        return;
+      }
+      _lastBusinessPayload = Map<String, dynamic>.from(businessPayloadMap);
+      await _handleBusinessPayload(businessPayloadMap);
+      await _navigateFromPushData(businessPayloadMap, fromClick: true);
+    } catch (error) {
+      _appendLog('处理本地通知点击失败: $error');
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_localNotificationClickSubscription?.cancel());
+    _localNotificationClickSubscription = null;
+    super.dispose();
   }
 
   bool _readPushBool(dynamic value) {

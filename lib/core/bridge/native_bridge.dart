@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:all_flutter0709/core/bridge/native_channel.dart';
 import 'package:all_flutter0709/core/bridge/native_methods.dart';
 import 'package:flutter/foundation.dart';
@@ -42,7 +44,7 @@ class NativeBridge {
     return result?.trim() ?? '';
   }
 
-  /// iOS 后台收到个推在线透传时，请求原生展示本地通知。
+  /// 后台收到个推在线透传时，请求原生展示本地通知。
   Future<bool> showGetuiOnlineNotification({
     required String title,
     required String body,
@@ -63,6 +65,22 @@ class NativeBridge {
       },
     );
     return result == true;
+  }
+
+  /// Android：取出用户点击本地通知留下的参数；没有点击时返回 null。
+  Future<Map<String, dynamic>?> consumeGetuiLocalNotificationClick() async {
+    if (!Platform.isAndroid) {
+      return null;
+    }
+    final result = await call<Map<Object?, Object?>>(
+      api: NativeApis.consumeGetuiLocalNotificationClick,
+    );
+    if (result == null || result.isEmpty) {
+      return null;
+    }
+    return Map<String, dynamic>.from(
+      result.map((key, value) => MapEntry('$key', value)),
+    );
   }
 
   /// 通用 `call`：payload 带 `v: 1`，与文档协议一致。

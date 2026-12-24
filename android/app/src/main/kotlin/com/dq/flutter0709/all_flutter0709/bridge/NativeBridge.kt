@@ -79,6 +79,12 @@ class NativeBridge private constructor(
                 )
                 result.success(true)
             }
+            API_SHOW_GETUI_ONLINE_NOTIFICATION -> {
+                result.success(showGetuiOnlineNotification(payload["args"] as? Map<*, *>))
+            }
+            API_CONSUME_GETUI_LOCAL_NOTIFICATION_CLICK -> {
+                result.success(GetuiOnlineNotification.consumePendingClick())
+            }
             else -> result.error("unknown_api", "未知 api: $api", null)
         }
     }
@@ -92,6 +98,39 @@ class NativeBridge private constructor(
             "release" to Build.VERSION.RELEASE,
             "brand" to Build.BRAND,
             "activity" to activity.javaClass.simpleName,
+        )
+    }
+
+    /** 用户点击本地通知后，通知 Flutter 来取点击参数。 */
+    fun emitLocalNotificationClick() {
+        if (!GetuiOnlineNotification.hasPendingClick()) {
+            return
+        }
+        val event = mapOf(
+            "v" to 1,
+            "event" to EVENT_GETUI_LOCAL_NOTIFICATION_CLICK,
+            "data" to emptyMap<String, String>(),
+        )
+        methodChannel.invokeMethod(METHOD_EMIT, event)
+        eventSink?.success(event)
+    }
+
+    /** App 真正处于后台时，把个推在线透传展示为本地通知。 */
+    private fun showGetuiOnlineNotification(arguments: Map<*, *>?): Boolean {
+        val title = arguments?.get("title")?.toString().orEmpty()
+        val body = arguments?.get("body")?.toString().orEmpty()
+        val payload = arguments?.get("payload")?.toString().orEmpty()
+        val taskId = arguments?.get("taskId")?.toString().orEmpty()
+        val messageId = arguments?.get("messageId")?.toString().orEmpty()
+        val soundEnabled = arguments?.get("soundEnabled") != false
+        return GetuiOnlineNotification.show(
+            context = activity.applicationContext,
+            title = title,
+            body = body,
+            payload = payload,
+            taskId = taskId,
+            messageId = messageId,
+            soundEnabled = soundEnabled,
         )
     }
 
@@ -136,10 +175,17 @@ class NativeBridge private constructor(
         private const val API_GET_DEVICE_INFO = "getDeviceInfo"
         private const val API_EMIT_DEMO = "emitDemo"
         private const val API_SET_SYSTEM_BARS = "setSystemBars"
+        private const val API_SHOW_GETUI_ONLINE_NOTIFICATION =
+            "showGetuiOnlineNotification"
+        private const val API_CONSUME_GETUI_LOCAL_NOTIFICATION_CLICK =
+            "consumeGetuiLocalNotificationClick"
 
         private const val EVENT_DEMO_TICK = "demo.tick"
+        private const val EVENT_GETUI_LOCAL_NOTIFICATION_CLICK =
+            "push.localNotificationClick"
 
         fun register(activity: Activity, messenger: BinaryMessenger): NativeBridge {
+            GetuiOnlineNotification.captureClickIntent(activity.intent)
             return NativeBridge(activity, messenger).also { it.register() }
         }
     }

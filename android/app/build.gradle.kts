@@ -49,4 +49,6 @@ dependencies {
     implementation("com.getui:gtc:3.2.18.0")
     // image_cropper(uCrop) 需要 AppCompat Theme
     implementation("androidx.appcompat:appcompat:1.7.1")
+    // 判断 App 进程前后台，后台在线透传时补本地通知
+    implementation("androidx.lifecycle:lifecycle-process:2.8.7")
 }
