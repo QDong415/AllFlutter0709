@@ -16,13 +16,13 @@ class BottleAnonymousAvatar {
     return value.startsWith('assets/bottle/anon_avatar_');
   }
 
-  /// 匿名瓶会话里自己发出的消息头像。扔瓶人用匿名图，捞瓶人仍用真实头像。
+  /// 匿名瓶会话里自己发出的消息头像。双方都用匿名图。
   static String selfAvatarOf({
-    required bool anonymousThrowerView,
+    required bool anonymousBottleChat,
     required int gender,
     required String realAvatar,
   }) {
-    if (anonymousThrowerView) {
+    if (anonymousBottleChat) {
       return assetOf(gender);
     }
     return realAvatar;

@@ -13,7 +13,7 @@ void main() {
     expect(noticeModel.anonymous, isTrue);
     expect(noticeModel.title, '匿名漂流瓶');
     expect(noticeModel.displayContent, '夜里的海风');
-    expect(noticeModel.caption, '有人捞起了你的瓶子\n对方看不到你的头像昵称');
+    expect(noticeModel.caption, '有人捞起了你的瓶子\n双方都看不到对方的头像昵称');
   });
 
   test('公开漂流瓶提示从 extend 读出双方昵称', () {

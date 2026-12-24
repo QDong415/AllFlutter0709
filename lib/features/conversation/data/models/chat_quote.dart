@@ -64,10 +64,13 @@ class ChatQuote {
       !revoked && subtype == ConversationMessageType.image.subtype;
 
   /// 从一条已送达消息生成快照。发送中、失败或不可引用的类型返回 null。
+  /// 匿名瓶会话传入 [anonymousSelfName] 和 [anonymousPeerName]，避免引用露出真实昵称。
   static ChatQuote? fromMessage({
     required ConversationMessage message,
     required String myUserId,
     required String myName,
+    String? anonymousSelfName,
+    String? anonymousPeerName,
   }) {
     if (message.msgId <= 0 ||
         message.status != ConversationMessageStatus.sent) {
@@ -83,8 +86,8 @@ class ChatQuote {
       return null;
     }
     final name = message.isSender
-        ? _nameOr(myName, '我')
-        : _nameOr(message.otherName, '对方');
+        ? _nameOr(anonymousSelfName ?? myName, '我')
+        : _nameOr(anonymousPeerName ?? message.otherName, '对方');
     return ChatQuote(
       msgId: message.msgId,
       senderUserId: senderUserId,

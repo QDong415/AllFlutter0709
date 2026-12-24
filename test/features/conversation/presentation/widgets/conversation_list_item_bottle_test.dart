@@ -16,7 +16,8 @@ void main() {
               conversationId: 'bottle_9_802075',
               otherUserId: '802075',
               name: '林九',
-              avatar: '',
+              avatar: 'picker.jpg',
+              peerGender: 1,
               latestMessage: '好的',
               latestTimeSeconds: 1798000000,
               unreadCount: 0,
@@ -29,7 +30,8 @@ void main() {
       ),
     );
 
-    expect(find.text('林九'), findsOneWidget);
+    expect(find.text('林九'), findsNothing);
+    expect(find.text('匿名漂流瓶'), findsOneWidget);
     expect(find.byType(BottleChatTag), findsOneWidget);
     expect(find.byKey(const Key('bottle-chat-tag')), findsOneWidget);
   });

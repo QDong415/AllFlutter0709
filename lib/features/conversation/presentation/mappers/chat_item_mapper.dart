@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:all_flutter0709/core/utils/value_util.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_chat_id.dart';
 import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_avatar.dart';
+import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_display.dart';
 import 'package:all_flutter0709/features/bottle/presentation/models/bottle_notice_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_video_file_store.dart';
@@ -41,12 +43,15 @@ ChatItem _mapMessage(
   final direction = message.isSender
       ? MessageDirection.right
       : MessageDirection.left;
-  // 己方头像由调用方传入；匿名瓶扔瓶人会传入匿名图。对方用 otherPhoto，空则回退会话头像。
+  // 己方头像由调用方传入；匿名瓶双方都传入匿名图。对方用 otherPhoto，空则回退会话头像。
+  final hidePeerIdentity =
+      !message.isSender &&
+      (message.anonymousView || BottleChatId.isBottle(message.conversationId));
   final avatarFileName = message.isSender
       ? myAvatar
       : (message.otherPhoto.isNotEmpty ? message.otherPhoto : peerAvatar);
-  final avatarUrl = !message.isSender && message.anonymousView
-      ? BottleAnonymousAvatar.assetOf(message.peerGender)
+  final avatarUrl = hidePeerIdentity
+      ? BottleAnonymousDisplay.avatarOf(message.peerGender)
       : (BottleAnonymousAvatar.isAssetPath(avatarFileName)
             ? avatarFileName
             : (ValueUtil.getQiniuUrlByFileName(
@@ -206,9 +211,29 @@ ChatItem _mapMessage(
         deliveryStatus: deliveryStatus,
         text: message.content,
         sourceSubtype: message.messageType.subtype,
-        quote: message.quote,
+        quote: _displayQuote(message),
       );
   }
+}
+
+/// 匿名瓶会话里的引用名改成匿名名，避免旧快照露出真实昵称。
+ChatQuote? _displayQuote(ConversationMessage message) {
+  final quote = message.quote;
+  if (quote == null || !BottleChatId.isBottle(message.conversationId)) {
+    return quote;
+  }
+  final peerQuoted =
+      quote.senderUserId.isNotEmpty &&
+      quote.senderUserId == message.otherUserId.trim();
+  return ChatQuote(
+    msgId: quote.msgId,
+    senderUserId: quote.senderUserId,
+    subtype: quote.subtype,
+    name: peerQuoted ? BottleAnonymousDisplay.nameOf(message.otherName) : '我',
+    preview: quote.preview,
+    revoked: quote.revoked,
+    thumb: quote.thumb,
+  );
 }
 
 TextMessage _textMessage({

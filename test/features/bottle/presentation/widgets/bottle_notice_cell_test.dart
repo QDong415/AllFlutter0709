@@ -24,7 +24,7 @@ void main() {
     expect(find.byKey(const Key('bottle-notice-cell')), findsOneWidget);
     expect(find.text('匿名漂流瓶'), findsOneWidget);
     expect(find.text('夜里的海风'), findsOneWidget);
-    expect(find.text('有人捞起了你的瓶子\n对方看不到你的头像昵称'), findsOneWidget);
+    expect(find.text('有人捞起了你的瓶子\n双方都看不到对方的头像昵称'), findsOneWidget);
     expect(find.byType(BottleChatTag), findsNothing);
   });
 
@@ -66,7 +66,7 @@ void main() {
     );
 
     expect(find.text('你捞起了一只匿名漂流瓶'), findsOneWidget);
-    expect(find.text('有人捞起了你的瓶子\n对方看不到你的头像昵称'), findsNothing);
+    expect(find.text('有人捞起了你的瓶子\n双方都看不到对方的头像昵称'), findsNothing);
   });
 
   testWidgets('语音瓶提示卡片展示可点击的语音条', (tester) async {

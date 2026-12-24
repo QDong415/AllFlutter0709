@@ -85,6 +85,25 @@ void main() {
     expect(quote?.senderUserId, '1');
   });
 
+  test('匿名瓶引用时用传入的匿名名', () {
+    final selfQuote = ChatQuote.fromMessage(
+      message: _message(isSender: true, otherName: '林九'),
+      myUserId: '1',
+      myName: '我自己',
+      anonymousSelfName: '我',
+      anonymousPeerName: '匿名漂流瓶',
+    );
+    final peerQuote = ChatQuote.fromMessage(
+      message: _message(isSender: false, otherName: '林九'),
+      myUserId: '1',
+      myName: '我自己',
+      anonymousSelfName: '我',
+      anonymousPeerName: '匿名漂流瓶',
+    );
+    expect(selfQuote?.name, '我');
+    expect(peerQuote?.name, '匿名漂流瓶');
+  });
+
   test('发送中的消息不能引用', () {
     final quote = ChatQuote.fromMessage(
       message: _message(

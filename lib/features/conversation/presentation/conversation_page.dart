@@ -5,6 +5,7 @@ import 'package:all_flutter0709/core/account/account_guard.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
 import 'package:all_flutter0709/features/common/widget/common_state_placeholder.dart';
 import 'package:all_flutter0709/features/conversation/presentation/conversation_controller.dart';
+import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_display.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/conversation_chat_args.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/conversation_delete_helper.dart';
 import 'package:all_flutter0709/features/conversation/data/remind_unread_store.dart';
@@ -134,12 +135,11 @@ class ConversationPage extends ConsumerWidget {
                             }
                             final item =
                                 conversations[index - _remindEntries.length];
-                            final displayName = item.anonymousView
+                            final displayName =
+                                item.isBottleChat || item.anonymousView
                                 ? item.name
                                 : remarkStore.displayName(
-                                    userId: item.isBottleChat
-                                        ? item.otherUserId
-                                        : item.conversationId,
+                                    userId: item.conversationId,
                                     nickname: item.name,
                                   );
                             return ConversationListItem(
@@ -150,8 +150,16 @@ class ConversationPage extends ConsumerWidget {
                                 context.push(
                                   '${AppRoutes.conversation}/chat/${item.conversationId}',
                                   extra: ConversationChatArgs(
-                                    peerName: item.name,
-                                    peerAvatar: item.avatar,
+                                    peerName: item.isBottleChat
+                                        ? BottleAnonymousDisplay.nameOf(
+                                            item.name,
+                                          )
+                                        : item.name,
+                                    peerAvatar: item.isBottleChat
+                                        ? BottleAnonymousDisplay.avatarOf(
+                                            item.peerGender,
+                                          )
+                                        : item.avatar,
                                     peerUserType: item.userType,
                                   ),
                                 );

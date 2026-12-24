@@ -104,7 +104,7 @@ class BottleNoticeModel {
       if (pickerView) {
         return '你捞起了一只匿名漂流瓶';
       }
-      return '有人捞起了你的瓶子\n对方看不到你的头像昵称';
+      return '有人捞起了你的瓶子\n双方都看不到对方的头像昵称';
     }
     final picker = pickerName.trim();
     final thrower = throwerName.trim();

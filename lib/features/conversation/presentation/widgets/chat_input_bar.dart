@@ -310,7 +310,7 @@ class ChatFuncPanel extends StatelessWidget {
   final VoidCallback onSendImage;
   final VoidCallback onSendGift;
 
-  /// 匿名漂流瓶捞瓶人这边不展示送礼。
+  /// 匿名漂流瓶会话不展示送礼。
   final bool showGift;
 
   @override

@@ -2,10 +2,10 @@ import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anon
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('扔瓶人在匿名瓶会话里自己的消息用匿名头像', () {
+  test('匿名瓶会话里自己的消息用匿名头像', () {
     expect(
       BottleAnonymousAvatar.selfAvatarOf(
-        anonymousThrowerView: true,
+        anonymousBottleChat: true,
         gender: 1,
         realAvatar: 'user-real.jpg',
       ),
@@ -13,7 +13,7 @@ void main() {
     );
     expect(
       BottleAnonymousAvatar.selfAvatarOf(
-        anonymousThrowerView: true,
+        anonymousBottleChat: true,
         gender: 2,
         realAvatar: 'user-real.jpg',
       ),
@@ -21,7 +21,7 @@ void main() {
     );
     expect(
       BottleAnonymousAvatar.selfAvatarOf(
-        anonymousThrowerView: true,
+        anonymousBottleChat: true,
         gender: 0,
         realAvatar: 'user-real.jpg',
       ),
@@ -29,10 +29,10 @@ void main() {
     );
   });
 
-  test('捞瓶人在匿名瓶会话里自己的消息仍用真实头像', () {
+  test('普通私聊自己的消息仍用真实头像', () {
     expect(
       BottleAnonymousAvatar.selfAvatarOf(
-        anonymousThrowerView: false,
+        anonymousBottleChat: false,
         gender: 1,
         realAvatar: 'user-real.jpg',
       ),

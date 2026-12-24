@@ -28,7 +28,7 @@ class ConversationSummary {
   /// 对方账号类型：0 真人 / 1 AI。
   final int userType;
 
-  /// 当前用户是匿名瓶的捞瓶人。
+  /// 当前用户是匿名瓶的捞瓶人。扔瓶人侧可能仍为 false，展示以会话 id 为准。
   final bool anonymousView;
 
   /// 对方性别：1 男 / 2 女 / 0 未知。

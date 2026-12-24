@@ -33,7 +33,7 @@ class ConversationChatAppBar extends StatelessWidget
   /// 打开对方个人主页。
   final VoidCallback onPeerPressed;
 
-  /// 匿名漂流瓶捞瓶人这边不展示右上角主页入口。
+  /// 匿名漂流瓶会话不展示右上角主页入口。
   final bool showPeerAction;
 
   /// 匿名漂流瓶会话在标题后展示来源标签。

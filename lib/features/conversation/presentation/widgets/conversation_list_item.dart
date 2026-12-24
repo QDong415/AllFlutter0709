@@ -2,7 +2,7 @@ import 'package:all_flutter0709/app/theme/app_colors.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/core/emoji/qq_emoji_span.dart';
 import 'package:all_flutter0709/core/utils/value_util.dart';
-import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_avatar.dart';
+import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_display.dart';
 import 'package:all_flutter0709/features/bottle/presentation/widgets/bottle_chat_tag.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_summary.dart';
 import 'package:all_flutter0709/features/user/presentation/widgets/user_ai_tag.dart';
@@ -212,12 +212,15 @@ class _ConversationListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final avatarUrl = summaryModel.anonymousView
-        ? BottleAnonymousAvatar.assetOf(summaryModel.peerGender)
+    final hideIdentity =
+        summaryModel.isBottleChat || summaryModel.anonymousView;
+    final avatarUrl = hideIdentity
+        ? BottleAnonymousDisplay.avatarOf(summaryModel.peerGender)
         : ValueUtil.getQiniuUrlByFileName(summaryModel.avatar, thumbnail: true);
-    final name = summaryModel.name.isEmpty
-        ? '用户${summaryModel.conversationId}'
+    final rawName = hideIdentity
+        ? BottleAnonymousDisplay.nameOf(summaryModel.name)
         : summaryModel.name;
+    final name = rawName.isEmpty ? '用户${summaryModel.conversationId}' : rawName;
     final unreadText = summaryModel.unreadCount > 99
         ? '99+'
         : '${summaryModel.unreadCount}';
