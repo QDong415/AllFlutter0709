@@ -6,6 +6,7 @@ import 'package:all_flutter0709/app/theme/app_theme_preference.dart';
 import 'package:all_flutter0709/core/account/account_repository.dart';
 import 'package:all_flutter0709/core/config/app_config.dart';
 import 'package:all_flutter0709/core/network/http_client.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_reveal_store.dart';
 import 'package:all_flutter0709/features/topic/data/coin_photo_purchase_store.dart';
 import 'package:all_flutter0709/features/topic/data/feeling_anonymous_preference.dart';
 import 'package:all_flutter0709/features/topic/data/feeling_long_press_preference.dart';
@@ -22,6 +23,7 @@ Future<void> main() async {
   FeelingAnonymousPreference.bootstrap(preferences);
   FeelingLongPressPreference.bootstrap(preferences);
   CoinPhotoPurchaseStore.bootstrap(preferences);
+  BottleRevealStore.bootstrap(preferences);
   await HttpClient.instance.prepare(preferences);
   AppConfig.instance.initialize(preferences);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

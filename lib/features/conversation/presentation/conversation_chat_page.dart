@@ -12,9 +12,11 @@ import 'package:all_flutter0709/core/emoji/qq_emoji_catalog.dart';
 import 'package:all_flutter0709/core/account/user_type.dart';
 import 'package:all_flutter0709/core/push/chat_push_log.dart';
 import 'package:all_flutter0709/features/bottle/data/bottle_chat_id.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_reveal_store.dart';
 import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_avatar.dart';
 import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_display.dart';
 import 'package:all_flutter0709/features/bottle/presentation/widgets/bottle_chat_background.dart';
+import 'package:all_flutter0709/features/bottle/presentation/widgets/bottle_reveal_dialog.dart';
 import 'package:all_flutter0709/features/conversation/data/conversation_repository.dart';
 import 'package:all_flutter0709/features/conversation/data/models/chat_quote.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
@@ -104,6 +106,12 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   /// 对方昵称。路由没带名字时，用会话列表里的昵称，备注在标题处另算。
   String get _peerName {
     if (_anonymousBottleChat) {
+      if (BottleRevealStore.peerRevealed(widget.chatId)) {
+        final realName = BottleRevealStore.peerNameOf(widget.chatId);
+        if (realName.isNotEmpty) {
+          return realName;
+        }
+      }
       final routedName = widget.initialPeerName?.trim() ?? '';
       if (routedName.isNotEmpty) {
         return BottleAnonymousDisplay.nameOf(routedName);
@@ -136,6 +144,10 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
 
   String get _peerAvatar {
     if (_anonymousBottleChat) {
+      final realAvatar = BottleRevealStore.peerAvatarOf(widget.chatId);
+      if (realAvatar.isNotEmpty) {
+        return realAvatar;
+      }
       return BottleAnonymousDisplay.avatarOf(_resolvedPeerGender);
     }
     final routedAvatar = widget.initialPeerAvatar?.trim() ?? '';
@@ -176,11 +188,14 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     return BottleChatId.isBottle(widget.chatId);
   }
 
-  /// 当前账号在这条会话里展示的自己头像。
+  /// 当前账号在这条会话里展示的自己头像。匿名瓶把真实头像交给气泡，由现身标记决定是否露出。
   String _displayMyAvatar() {
     final accountModel = ref.read(accountProvider);
+    if (_anonymousBottleChat) {
+      return accountModel?.avatar ?? '';
+    }
     return BottleAnonymousAvatar.selfAvatarOf(
-      anonymousBottleChat: _anonymousBottleChat,
+      anonymousBottleChat: false,
       gender: accountModel?.gender ?? 0,
       realAvatar: accountModel?.avatar ?? '',
     );
@@ -304,6 +319,9 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     );
     _conversationController = ref.read(conversationControllerProvider);
     _conversationController!.addListener(_onConversationChanged);
+    if (BottleChatId.isBottle(widget.chatId)) {
+      BottleRevealStore.instance.addListener(_onConversationChanged);
+    }
     _historyLoadHelper = ChatHistoryLoadHelper(
       scrollController: _scrollController,
       hasOlderMessages: () {
@@ -337,6 +355,9 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
         return;
       }
       unawaited(_conversationController!.openConversation(widget.chatId));
+      if (BottleChatId.isBottle(widget.chatId)) {
+        unawaited(BottleRevealStore.ingestIncoming(_currentMessages()));
+      }
     });
   }
 
@@ -349,6 +370,9 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
     _conversationController
       ?..removeListener(_onConversationChanged)
       ..closeConversation(widget.chatId);
+    if (BottleChatId.isBottle(widget.chatId)) {
+      BottleRevealStore.instance.removeListener(_onConversationChanged);
+    }
     _remarkStore?.removeListener(_onConversationChanged);
     _focusNode
       ..removeListener(_handleFocusChange)
@@ -364,6 +388,9 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   void _onConversationChanged() {
     if (mounted) {
       setState(() {});
+    }
+    if (_anonymousBottleChat) {
+      unawaited(BottleRevealStore.ingestIncoming(_currentMessages()));
     }
   }
 
@@ -387,8 +414,10 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
   }
 
   /// 打开对方个人主页。主页展示昵称，不用备注。
+  /// 匿名瓶要等对方现身之后才能进。
   void _openPeerProfile() {
-    if (_anonymousBottleChat) {
+    if (_anonymousBottleChat &&
+        !BottleRevealStore.peerRevealed(widget.chatId)) {
       return;
     }
     _resetInputState();
@@ -455,6 +484,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
       messageList,
       myAvatar: _displayMyAvatar(),
       peerAvatar: _peerAvatar,
+      myGender: ref.read(accountProvider)?.gender ?? 0,
     );
     if (target.isImage) {
       for (final item in itemList) {
@@ -726,6 +756,23 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
       }
       setState(() => _appearingMessageId = null);
     });
+  }
+
+  Future<void> _revealSelf() async {
+    if (!_anonymousBottleChat ||
+        BottleRevealStore.selfRevealed(widget.chatId)) {
+      return;
+    }
+    final confirmed = await showBottleRevealDialog(context);
+    if (!confirmed || !mounted) {
+      return;
+    }
+    await BottleRevealStore.markSelfRevealed(widget.chatId);
+    if (!mounted) {
+      return;
+    }
+    _panelHelper.hidePanel();
+    AppToast.show(context, '已现身，之后发出的消息会显示真实头像');
   }
 
   Future<void> _sendGift() async {
@@ -1281,6 +1328,7 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                               messagesListenable: messagesListenable,
                               myAvatar: myAvatar,
                               peerAvatar: _peerAvatar,
+                              myGender: ref.read(accountProvider)?.gender ?? 0,
                               scrollController: _scrollController,
                               playingMessageId:
                                   _voicePlayHelper.playingMessageId,
@@ -1326,9 +1374,6 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                                     avatar: account?.avatar,
                                     userType: account?.userType,
                                   );
-                                  return;
-                                }
-                                if (_anonymousBottleChat) {
                                   return;
                                 }
                                 _openPeerProfile();
@@ -1405,6 +1450,13 @@ class _ConversationChatPageState extends ConsumerState<ConversationChatPage> {
                     unawaited(_sendGift());
                   },
                   showGift: !_anonymousBottleChat,
+                  showReveal: _anonymousBottleChat,
+                  selfRevealed:
+                      _anonymousBottleChat &&
+                      BottleRevealStore.selfRevealed(widget.chatId),
+                  onReveal: () {
+                    unawaited(_revealSelf());
+                  },
                   onEmojiTap: _insertEmoji,
                   onEmojiDelete: _deleteEmoji,
                 ),

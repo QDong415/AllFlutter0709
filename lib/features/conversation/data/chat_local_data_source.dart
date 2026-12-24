@@ -567,6 +567,25 @@ class ChatLocalDataSource {
     );
   }
 
+  /// 读取一条消息当前的 extend。没有这条消息时返回空。
+  Future<String> extendOfMsgId(String userId, int msgId) async {
+    if (msgId <= 0) {
+      return '';
+    }
+    final db = await database;
+    final rows = await db.query(
+      _chatTable,
+      columns: const ['extend'],
+      where: 'userid = ? AND msgid = ?',
+      whereArgs: [userId, msgId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      return '';
+    }
+    return rows.first['extend']?.toString() ?? '';
+  }
+
   /// 更新消息 extend（语音 hadplay 等）。
   Future<void> updateMessageExtend({
     required String userId,

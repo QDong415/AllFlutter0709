@@ -15,6 +15,7 @@ class ChatMessageArea extends StatefulWidget {
     required this.messagesListenable,
     required this.myAvatar,
     required this.peerAvatar,
+    this.myGender = 0,
     required this.scrollController,
     required this.onRefresh,
     required this.onRetry,
@@ -40,6 +41,7 @@ class ChatMessageArea extends StatefulWidget {
   messagesListenable;
   final String myAvatar;
   final String peerAvatar;
+  final int myGender;
   final ScrollController scrollController;
   final Future<void> Function() onRefresh;
   final VoidCallback onRetry;
@@ -226,6 +228,7 @@ class _ChatMessageAreaState extends State<ChatMessageArea> {
           visibleMessageList,
           myAvatar: widget.myAvatar,
           peerAvatar: widget.peerAvatar,
+          myGender: widget.myGender,
         );
         if (state.hasValue && itemList.isNotEmpty) {
           widget.onItemsChanged(itemList.length);

@@ -5,6 +5,7 @@ import 'package:all_flutter0709/core/account/account_guard.dart';
 import 'package:all_flutter0709/core/account/account_provider.dart';
 import 'package:all_flutter0709/features/common/widget/common_state_placeholder.dart';
 import 'package:all_flutter0709/features/conversation/presentation/conversation_controller.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_reveal_store.dart';
 import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_display.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/conversation_chat_args.dart';
 import 'package:all_flutter0709/features/conversation/presentation/helpers/conversation_delete_helper.dart';
@@ -92,7 +93,11 @@ class ConversationPage extends ConsumerWidget {
               onTap: () => context.ensureLoggedIn(),
             )
           : ListenableBuilder(
-              listenable: Listenable.merge([controller, remarkStore]),
+              listenable: Listenable.merge([
+                controller,
+                remarkStore,
+                BottleRevealStore.instance,
+              ]),
               builder: (context, _) {
                 final state = controller.conversationsState;
                 return state.when(
@@ -135,13 +140,25 @@ class ConversationPage extends ConsumerWidget {
                             }
                             final item =
                                 conversations[index - _remindEntries.length];
+                            final peerRevealed =
+                                item.isBottleChat &&
+                                BottleRevealStore.peerRevealed(
+                                  item.conversationId,
+                                );
+                            final revealedName = peerRevealed
+                                ? BottleRevealStore.peerNameOf(
+                                    item.conversationId,
+                                  )
+                                : '';
                             final displayName =
-                                item.isBottleChat || item.anonymousView
-                                ? item.name
-                                : remarkStore.displayName(
-                                    userId: item.conversationId,
-                                    nickname: item.name,
-                                  );
+                                peerRevealed && revealedName.isNotEmpty
+                                ? revealedName
+                                : (item.isBottleChat || item.anonymousView
+                                      ? item.name
+                                      : remarkStore.displayName(
+                                          userId: item.conversationId,
+                                          nickname: item.name,
+                                        ));
                             return ConversationListItem(
                               key: ValueKey(item.conversationId),
                               summaryModel: item.copyWith(name: displayName),
@@ -151,14 +168,24 @@ class ConversationPage extends ConsumerWidget {
                                   '${AppRoutes.conversation}/chat/${item.conversationId}',
                                   extra: ConversationChatArgs(
                                     peerName: item.isBottleChat
-                                        ? BottleAnonymousDisplay.nameOf(
-                                            item.name,
-                                          )
+                                        ? (peerRevealed &&
+                                                  revealedName.isNotEmpty
+                                              ? revealedName
+                                              : BottleAnonymousDisplay.nameOf(
+                                                  item.name,
+                                                ))
                                         : item.name,
                                     peerAvatar: item.isBottleChat
-                                        ? BottleAnonymousDisplay.avatarOf(
-                                            item.peerGender,
-                                          )
+                                        ? (peerRevealed &&
+                                                  BottleRevealStore.peerAvatarOf(
+                                                    item.conversationId,
+                                                  ).isNotEmpty
+                                              ? BottleRevealStore.peerAvatarOf(
+                                                  item.conversationId,
+                                                )
+                                              : BottleAnonymousDisplay.avatarOf(
+                                                  item.peerGender,
+                                                ))
                                         : item.avatar,
                                     peerUserType: item.userType,
                                   ),

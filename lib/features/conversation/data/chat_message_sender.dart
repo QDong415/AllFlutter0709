@@ -15,6 +15,8 @@ import 'package:all_flutter0709/features/conversation/data/chat_video_file_store
 import 'package:all_flutter0709/features/conversation/data/chat_daily_send_store.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_local_data_source.dart';
 import 'package:all_flutter0709/features/bottle/data/bottle_chat_id.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_reveal_store.dart';
+import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_reveal_extend.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
@@ -202,9 +204,12 @@ class ChatMessageDeliveryService {
       final videoFile = await prepareVideoFile();
       if (videoFile == null) {
         final size = message.imageSize;
-        final staticExtend = ConversationMessage.imageExtendJson(
-          width: size['width']!,
-          height: size['height']!,
+        final staticExtend = BottleRevealExtend.preserve(
+          message.extend,
+          ConversationMessage.imageExtendJson(
+            width: size['width']!,
+            height: size['height']!,
+          ),
         );
         await _localDataSource.updateMessageExtendByClientId(
           userId: account.userId,
@@ -253,10 +258,13 @@ class ChatMessageDeliveryService {
       );
       if (uploadedVideoKey != videoName) {
         final size = sending.imageSize;
-        final extend = ConversationMessage.imageExtendJson(
-          width: size['width']!,
-          height: size['height']!,
-          liveVideoFileName: uploadedVideoKey,
+        final extend = BottleRevealExtend.preserve(
+          sending.extend,
+          ConversationMessage.imageExtendJson(
+            width: size['width']!,
+            height: size['height']!,
+            liveVideoFileName: uploadedVideoKey,
+          ),
         );
         await _localDataSource.updateMessageExtendByClientId(
           userId: account.userId,
@@ -393,11 +401,14 @@ class ChatMessageDeliveryService {
       var sending = message;
       final hasCover = await writeCover();
       if (!hasCover) {
-        final cleared = ConversationMessage.videoExtendJson(
-          cover: '',
-          width: message.videoWidth,
-          height: message.videoHeight,
-          durationSeconds: message.videoSeconds,
+        final cleared = BottleRevealExtend.preserve(
+          message.extend,
+          ConversationMessage.videoExtendJson(
+            cover: '',
+            width: message.videoWidth,
+            height: message.videoHeight,
+            durationSeconds: message.videoSeconds,
+          ),
         );
         await _localDataSource.updateMessageExtendByClientId(
           userId: account.userId,
@@ -805,6 +816,11 @@ class ChatMessageDeliveryService {
         anonymousView: flags.anonymousView,
         peerGender: flags.peerGender,
       );
+      if (BottleRevealStore.selfRevealed(message.conversationId)) {
+        pending = pending.copyWith(
+          extend: BottleRevealExtend.mergeInto(pending.extend),
+        );
+      }
     }
     await _localDataSource.insertMessage(userId, pending);
     final saved = await _localDataSource.findMessageByClientId(

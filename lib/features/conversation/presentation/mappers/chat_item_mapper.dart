@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:all_flutter0709/core/utils/value_util.dart';
 import 'package:all_flutter0709/features/bottle/data/bottle_chat_id.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_reveal_store.dart';
 import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_avatar.dart';
 import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_display.dart';
+import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_reveal_extend.dart';
 import 'package:all_flutter0709/features/bottle/presentation/models/bottle_notice_model.dart';
 import 'package:all_flutter0709/features/gift/data/gift_model.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_video_file_store.dart';
@@ -17,6 +19,7 @@ List<ChatItem> buildChatItems(
   List<ConversationMessage> messages, {
   String myAvatar = '',
   String peerAvatar = '',
+  int myGender = 0,
 }) {
   final items = <ChatItem>[];
   ConversationMessage? previous;
@@ -28,7 +31,14 @@ List<ChatItem> buildChatItems(
         TimeItem(label: DateFormat('HH:mm').format(message.createTime)),
       );
     }
-    items.add(_mapMessage(message, myAvatar: myAvatar, peerAvatar: peerAvatar));
+    items.add(
+      _mapMessage(
+        message,
+        myAvatar: myAvatar,
+        peerAvatar: peerAvatar,
+        myGender: myGender,
+      ),
+    );
     previous = message;
   }
 
@@ -39,26 +49,19 @@ ChatItem _mapMessage(
   ConversationMessage message, {
   required String myAvatar,
   required String peerAvatar,
+  required int myGender,
 }) {
   final direction = message.isSender
       ? MessageDirection.right
       : MessageDirection.left;
-  // 己方头像由调用方传入；匿名瓶双方都传入匿名图。对方用 otherPhoto，空则回退会话头像。
-  final hidePeerIdentity =
-      !message.isSender &&
-      (message.anonymousView || BottleChatId.isBottle(message.conversationId));
-  final avatarFileName = message.isSender
-      ? myAvatar
-      : (message.otherPhoto.isNotEmpty ? message.otherPhoto : peerAvatar);
-  final avatarUrl = hidePeerIdentity
-      ? BottleAnonymousDisplay.avatarOf(message.peerGender)
-      : (BottleAnonymousAvatar.isAssetPath(avatarFileName)
-            ? avatarFileName
-            : (ValueUtil.getQiniuUrlByFileName(
-                    avatarFileName,
-                    thumbnail: true,
-                  ) ??
-                  ''));
+  final avatarUrl = BottleChatId.isBottle(message.conversationId)
+      ? _bottleAvatarUrl(
+          message,
+          myAvatar: myAvatar,
+          peerAvatar: peerAvatar,
+          myGender: myGender,
+        )
+      : _regularAvatarUrl(message, myAvatar: myAvatar, peerAvatar: peerAvatar);
   final deliveryStatus = switch (message.status) {
     ConversationMessageStatus.sending => MessageDeliveryStatus.sending,
     ConversationMessageStatus.failed => MessageDeliveryStatus.failed,
@@ -216,7 +219,51 @@ ChatItem _mapMessage(
   }
 }
 
-/// 匿名瓶会话里的引用名改成匿名名，避免旧快照露出真实昵称。
+/// 普通私聊头像：自己用传入头像，对方用消息头像，空则回退会话头像。
+String _regularAvatarUrl(
+  ConversationMessage message, {
+  required String myAvatar,
+  required String peerAvatar,
+}) {
+  final hidePeerIdentity = !message.isSender && message.anonymousView;
+  final avatarFileName = message.isSender
+      ? myAvatar
+      : (message.otherPhoto.isNotEmpty ? message.otherPhoto : peerAvatar);
+  if (hidePeerIdentity) {
+    return BottleAnonymousDisplay.avatarOf(message.peerGender);
+  }
+  if (BottleAnonymousAvatar.isAssetPath(avatarFileName)) {
+    return avatarFileName;
+  }
+  return ValueUtil.getQiniuUrlByFileName(avatarFileName, thumbnail: true) ?? '';
+}
+
+/// 匿名瓶气泡头像：带现身标记的消息显示真实头像，其余仍用匿名图。
+String _bottleAvatarUrl(
+  ConversationMessage message, {
+  required String myAvatar,
+  required String peerAvatar,
+  required int myGender,
+}) {
+  final revealed = BottleRevealExtend.hasFlag(message.extend);
+  if (message.isSender) {
+    if (revealed && myAvatar.trim().isNotEmpty) {
+      return ValueUtil.getQiniuUrlByFileName(myAvatar, thumbnail: true) ??
+          myAvatar;
+    }
+    return BottleAnonymousAvatar.assetOf(myGender);
+  }
+  if (revealed && peerAvatar.trim().isNotEmpty) {
+    if (BottleAnonymousAvatar.isAssetPath(peerAvatar)) {
+      return peerAvatar;
+    }
+    return ValueUtil.getQiniuUrlByFileName(peerAvatar, thumbnail: true) ??
+        peerAvatar;
+  }
+  return BottleAnonymousDisplay.avatarOf(message.peerGender);
+}
+
+/// 匿名瓶会话里的引用名。对方已现身且引用对方时，改用对方真实昵称。
 ChatQuote? _displayQuote(ConversationMessage message) {
   final quote = message.quote;
   if (quote == null || !BottleChatId.isBottle(message.conversationId)) {
@@ -225,11 +272,16 @@ ChatQuote? _displayQuote(ConversationMessage message) {
   final peerQuoted =
       quote.senderUserId.isNotEmpty &&
       quote.senderUserId == message.otherUserId.trim();
+  final peerRevealed = BottleRevealStore.peerRevealed(message.conversationId);
+  final peerRealName = BottleRevealStore.peerNameOf(message.conversationId);
+  final peerName = peerRevealed && peerRealName.isNotEmpty
+      ? peerRealName
+      : BottleAnonymousDisplay.nameOf(message.otherName);
   return ChatQuote(
     msgId: quote.msgId,
     senderUserId: quote.senderUserId,
     subtype: quote.subtype,
-    name: peerQuoted ? BottleAnonymousDisplay.nameOf(message.otherName) : '我',
+    name: peerQuoted ? peerName : '我',
     preview: quote.preview,
     revoked: quote.revoked,
     thumb: quote.thumb,

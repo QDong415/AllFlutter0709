@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:all_flutter0709/core/push/chat_push_log.dart';
@@ -77,22 +78,50 @@ class ChatVoiceService {
     }
   }
 
-  /// 将收到的语音标记为已播放。
+  /// 将收到的语音标记为已播放。保留 extend 里原有的其他键。
   Future<void> markPlayed({
     required String userId,
     required int msgId,
     required int durationSeconds,
-  }) {
+  }) async {
     if (msgId <= 0) {
-      return Future<void>.value();
+      return;
     }
-    return _localDataSource.updateMessageExtend(
+    final currentExtend = await _localDataSource.extendOfMsgId(userId, msgId);
+    await _localDataSource.updateMessageExtend(
       userId: userId,
       msgId: msgId,
-      extend: ConversationMessage.voiceExtendJson(
+      extend: _voicePlayedExtend(
+        currentExtend: currentExtend,
         durationSeconds: durationSeconds,
-        hadPlay: true,
       ),
     );
+  }
+
+  String _voicePlayedExtend({
+    required String currentExtend,
+    required int durationSeconds,
+  }) {
+    final fallback = ConversationMessage.voiceExtendJson(
+      durationSeconds: durationSeconds,
+      hadPlay: true,
+    );
+    if (currentExtend.trim().isEmpty) {
+      return fallback;
+    }
+    try {
+      final json = jsonDecode(currentExtend);
+      if (json is! Map) {
+        return fallback;
+      }
+      final map = Map<String, dynamic>.from(
+        json.map((key, value) => MapEntry(key.toString(), value)),
+      );
+      map['duration'] = '$durationSeconds';
+      map['hadplay'] = '1';
+      return jsonEncode(map);
+    } catch (_) {
+      return fallback;
+    }
   }
 }

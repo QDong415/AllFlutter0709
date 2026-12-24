@@ -1,6 +1,7 @@
 import 'package:all_flutter0709/core/network/api_response.dart';
 import 'package:all_flutter0709/core/network/http_client.dart';
 import 'package:all_flutter0709/core/push/chat_push_log.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_reveal_store.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_local_data_source.dart';
 import 'package:all_flutter0709/features/conversation/data/chat_voice_service.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_message.dart';
@@ -54,6 +55,7 @@ class ChatMessageSyncService {
     }
     final inserted = await _localDataSource.insertMessages(userId, messageList);
     ChatPushLog.d('message/pull 处理 $inserted 条（新写入或撤回更新）');
+    await BottleRevealStore.ingestIncoming(messageList);
     await _voiceService.ensureLocalFiles(userId, messageList);
     return inserted;
   }

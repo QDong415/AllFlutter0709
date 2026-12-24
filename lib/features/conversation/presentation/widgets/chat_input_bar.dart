@@ -305,6 +305,9 @@ class ChatFuncPanel extends StatelessWidget {
     required this.onSendImage,
     required this.onSendGift,
     this.showGift = true,
+    this.showReveal = false,
+    this.selfRevealed = false,
+    this.onReveal,
   });
 
   final VoidCallback onSendImage;
@@ -312,6 +315,15 @@ class ChatFuncPanel extends StatelessWidget {
 
   /// 匿名漂流瓶会话不展示送礼。
   final bool showGift;
+
+  /// 匿名漂流瓶会话在图片右边展示自我现身。
+  final bool showReveal;
+
+  /// 自己已经在这条匿名瓶会话里现身。
+  final bool selfRevealed;
+
+  /// 点击自我现身。
+  final VoidCallback? onReveal;
 
   @override
   Widget build(BuildContext context) {
@@ -337,6 +349,14 @@ class ChatFuncPanel extends StatelessWidget {
                   icon: Icons.card_giftcard,
                   label: '礼物',
                   onTap: onSendGift,
+                ),
+              ],
+              if (showReveal) ...[
+                const SizedBox(width: 22),
+                _PanelActionButton(
+                  icon: Icons.visibility_outlined,
+                  label: selfRevealed ? '已现身' : '自我现身',
+                  onTap: selfRevealed ? () {} : (onReveal ?? () {}),
                 ),
               ],
             ],

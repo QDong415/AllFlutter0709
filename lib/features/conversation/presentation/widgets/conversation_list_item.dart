@@ -2,6 +2,7 @@ import 'package:all_flutter0709/app/theme/app_colors.dart';
 import 'package:all_flutter0709/app/theme/app_palette.dart';
 import 'package:all_flutter0709/core/emoji/qq_emoji_span.dart';
 import 'package:all_flutter0709/core/utils/value_util.dart';
+import 'package:all_flutter0709/features/bottle/data/bottle_reveal_store.dart';
 import 'package:all_flutter0709/features/bottle/presentation/helpers/bottle_anonymous_display.dart';
 import 'package:all_flutter0709/features/bottle/presentation/widgets/bottle_chat_tag.dart';
 import 'package:all_flutter0709/features/conversation/data/models/conversation_summary.dart';
@@ -212,14 +213,27 @@ class _ConversationListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hideIdentity =
-        summaryModel.isBottleChat || summaryModel.anonymousView;
+    final peerRevealed =
+        summaryModel.isBottleChat &&
+        BottleRevealStore.peerRevealed(summaryModel.conversationId);
+    final revealedName = peerRevealed
+        ? BottleRevealStore.peerNameOf(summaryModel.conversationId)
+        : '';
+    final revealedAvatar = peerRevealed
+        ? BottleRevealStore.peerAvatarOf(summaryModel.conversationId)
+        : '';
+    final hideIdentity = peerRevealed && revealedName.isNotEmpty
+        ? false
+        : (summaryModel.isBottleChat || summaryModel.anonymousView);
+    final avatarSource = revealedAvatar.isNotEmpty
+        ? revealedAvatar
+        : summaryModel.avatar;
     final avatarUrl = hideIdentity
         ? BottleAnonymousDisplay.avatarOf(summaryModel.peerGender)
-        : ValueUtil.getQiniuUrlByFileName(summaryModel.avatar, thumbnail: true);
+        : ValueUtil.getQiniuUrlByFileName(avatarSource, thumbnail: true);
     final rawName = hideIdentity
         ? BottleAnonymousDisplay.nameOf(summaryModel.name)
-        : summaryModel.name;
+        : (revealedName.isNotEmpty ? revealedName : summaryModel.name);
     final name = rawName.isEmpty ? '用户${summaryModel.conversationId}' : rawName;
     final unreadText = summaryModel.unreadCount > 99
         ? '99+'
